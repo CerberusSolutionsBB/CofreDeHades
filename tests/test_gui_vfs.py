@@ -318,3 +318,39 @@ def test_global_search_includes_all_depths_and_cloud_files(tmp_path):
 ])
 def test_grid_categories(name, group):
     assert vm.file_group(name) == group
+
+
+def test_finder_batch_to_nested_folder(tmp_path):
+    from hades.imports import import_files
+
+    _, _, _, _, engine, cache = seed(tmp_path, {"Fotos/2026/antigo.pdf": b"old"})
+    sources = [tmp_path / name for name in ("Ação 1.pdf", "ANTIGO.pdf", "foto.png")]
+    for src in sources:
+        src.write_bytes(src.name.encode())
+    saved, errors = run(import_files(engine, sources, "Fotos/2026"))
+    assert saved == 2 and len(errors) == 1
+    assert "ANTIGO.pdf" in errors[0]
+    for src in sources:
+        assert src.read_bytes() == src.name.encode()
+    for src in (sources[0], sources[2]):
+        path = f"Fotos/2026/{src.name}"
+        assert engine.file_record(path)
+        assert (cache / path).read_bytes() == src.read_bytes()
+    run(engine.materialize("Fotos/2026/antigo.pdf"))
+    assert (cache / "Fotos/2026/antigo.pdf").read_bytes() == b"old"
+
+
+def test_finder_drop_root_and_local_collision(tmp_path):
+    from hades.imports import import_files
+
+    _, _, _, _, engine, cache = seed(tmp_path, {})
+    src = tmp_path / "teste.txt"
+    src.write_text("novo")
+    (cache / src.name).write_text("original")
+    saved, errors = run(import_files(engine, [src, tmp_path], ""))
+    assert saved == 0 and len(errors) == 2
+    assert (cache / src.name).read_text() == "original"
+    other = tmp_path / "outro.txt"
+    other.write_text("novo")
+    assert run(import_files(engine, [other], "")) == (1, [])
+    assert engine.file_record(other.name)

@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.5.0).
+"""Interface de linha de comando do Cofre de Hades (v0.6.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);

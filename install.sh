@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador do Cofre de Hades (v0.5.0 — interface gráfica e pasta montada) para Linux e macOS.
+# Instalador do Cofre de Hades (v0.6.0 — interface gráfica e pasta montada) para Linux e macOS.
 # Cria um ambiente virtual isolado e um atalho `hades` em ~/.local/bin.
 set -euo pipefail
 
@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="${HOME}/.local/share/cofre-de-hades/venv"
 BIN_DIR="${HOME}/.local/bin"
 
-echo "== Cofre de Hades — instalação (v0.5.0 — interface gráfica e pasta montada) =="
+echo "== Cofre de Hades — instalação (v0.6.0 — interface gráfica e pasta montada) =="
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Erro: python3 não encontrado."
