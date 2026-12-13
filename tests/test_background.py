@@ -64,3 +64,22 @@ def test_mac_login_toggle(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         desktop.set_login_enabled(False)
     assert target.exists()
+
+
+def test_mac_bundle_metadata(tmp_path, monkeypatch):
+    import plistlib
+    from hades import __version__, mac_app
+
+    (tmp_path / "Python").touch()
+    monkeypatch.setattr(mac_app.sys, "base_prefix", str(tmp_path))
+
+    def build_stub(command, **kwargs):
+        if command[0] == "/usr/bin/clang":
+            mac_app.Path(command[-1]).touch()
+
+    monkeypatch.setattr(mac_app.subprocess, "run", build_stub)
+    mac_app.build(tmp_path)
+    binary = mac_app.executable(tmp_path)
+    info = plistlib.loads((binary.parent.parent / "Info.plist").read_bytes())
+    assert binary.name == info["CFBundleDisplayName"] == info["CFBundleExecutable"] == "Cofre de Hades"
+    assert info["CFBundleVersion"] == __version__

@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.10.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.10.1).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -133,6 +133,7 @@ def run_gui(args) -> int:
     from tkinter.font import nametofont
 
     root = tk.Tk()
+    root.tk.call("tk", "appname", "Cofre de Hades")
     family = nametofont("TkDefaultFont").actual("family")
     root.title(f"Cofre de Hades — v{__version__}")
     root.minsize(800, 580)

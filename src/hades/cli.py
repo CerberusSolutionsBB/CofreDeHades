@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.10.0).
+"""Interface de linha de comando do Cofre de Hades (v0.10.1).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -1097,6 +1097,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "config":
         return config_cmd(args)
     if args.command == "gui":
+        if sys.platform == "darwin" and "hades_app" not in sys._xoptions:
+            from .mac_app import executable
+            binary = executable()
+            if binary.is_file() and os.access(binary, os.X_OK):
+                options = ["--background"] if args.background else []
+                if args.sync_dir:
+                    options.extend(["--sync-dir", args.sync_dir])
+                os.execv(binary, [str(binary), *options])
         from .gui import run_gui
 
         return run_gui(args)

@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.10.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.10.1 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -232,9 +232,9 @@ a abertura — por isso ele não é ativado sozinho.
 nativa estilo iCloud (File Provider) exige uma extensão em Swift assinada
 e notarizada pela Apple; o esqueleto está em [macos/](macos/README.md),
 claramente marcado como **não testado** — não é o caminho funcional
-ainda. Para um atalho de aplicativo, `macos/make-app.sh` gera um
-“Cofre de Hades.app” simples (sem assinatura; na primeira abertura,
-clique com o botão direito e escolha Abrir) que abre a interface gráfica.
+ainda. Com as ferramentas de linha de comando do Xcode e Python framework,
+o instalador cria `~/Applications/Cofre de Hades.app`. O comando `hades gui`
+e o início automático usam esse aplicativo quando instalado.
 
 ## Uso pelo terminal
 

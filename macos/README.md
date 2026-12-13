@@ -43,10 +43,9 @@ partida no Xcode. **Não afirme nem espere que ele funcione como está.**
 5. Testar no Finder: listar, abrir (download sob demanda), editar,
    renomear, apagar e o comportamento offline.
 
-## Atalho de aplicativo (.app simples)
+## Aplicativo local
 
-`./make-app.sh` gera `~/Applications/Cofre de Hades.app`, um atalho sem
-assinatura que abre a interface gráfica (`hades gui`). Na primeira
-abertura o macOS pode bloquear: clique com o botão direito no app e
-escolha **Abrir**. Isso é só um atalho — não é a integração File
-Provider.
+O instalador gera `~/Applications/Cofre de Hades.app` usando Clang e o
+Python framework instalado no Mac. Para reconstruir após mudar o Python,
+rode `./make-app.sh`. O executável usa o ambiente virtual do Cofre e
+assinatura local ad hoc. Não inclui a extensão File Provider.
