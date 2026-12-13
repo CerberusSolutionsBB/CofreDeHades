@@ -310,3 +310,11 @@ def test_global_search_includes_all_depths_and_cloud_files(tmp_path):
     assert vm.filter_entries(entries, "2025/relat")[0]["path"] == paths[0]
     assert vm.filter_entries(entries, "vazia")[0]["path"] == "C/Vazia"
     assert [e["name"] for e in engine.list_entries("A")] == ["2025"]
+
+
+@pytest.mark.parametrize("name, group", [
+    ("FÉRIAS.JPG", "images"), ("contas.2026.xlsx", "docs"),
+    ("vídeo.mov", "media"), ("canção.MP3", "media"), ("sem extensão", "other"),
+])
+def test_grid_categories(name, group):
+    assert vm.file_group(name) == group

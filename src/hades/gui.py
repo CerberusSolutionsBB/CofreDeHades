@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.4.2).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.5.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -232,8 +232,29 @@ def run_gui(args) -> int:
     busy = [False]
 
     # ---------- estrutura da janela (ordem lógica de tabulação) ----------
+    from .filegrid import FileGrid
+
     style = ttk.Style(root)
     style.theme_use("clam")
+    panel = ttk.Frame(root, style="Panel.TFrame", padding=(14, 20))
+    panel.pack(side="left", fill="y")
+    ttk.Label(panel, text="Cofre de Hades", style="Brand.TLabel").pack(anchor="w", pady=(0,20))
+    section = tk.StringVar(value="home")
+    sections = {"home": "Meus arquivos", "pinned": "Fixados", "cached": "Neste computador",
+                "docs": "Documentos", "images": "Imagens", "media": "Áudio e vídeo"}
+    nav = {}
+    def navigate(key):
+        section.set(key)
+        tree.selection_remove(*tree.selection())
+        folder[0] = ""
+        search_var.set("")
+        focus_files()
+
+    for key, icon in zip(sections, ("☁", "★", "▣", "▤", "▧", "▶")):
+        nav[key] = ttk.Button(panel, text=f"{icon}    {sections[key]}", style="Nav.TButton",
+                              command=lambda k=key: navigate(k))
+        nav[key].pack(fill="x", pady=1)
+    ttk.Separator(panel).pack(fill="x", pady=12)
     header = ttk.Frame(root, padding=(20, 16))
     header.pack(fill="x")
     breadcrumb_var = tk.StringVar()
@@ -262,8 +283,6 @@ def run_gui(args) -> int:
     progress = ttk.Progressbar(footer, mode="indeterminate", length=90)
     status_label = ttk.Label(footer, textvariable=status_var, anchor="w", width=1)
     status_label.pack(fill="x", expand=True, side="left")
-    panel = ttk.Frame(root, style="Panel.TFrame", padding=(16, 16))
-    panel.pack(side="right", fill="y", padx=(0, 20))
     main = ttk.Frame(root)
     main.pack(fill="both", expand=True, padx=(20, 14))
     search = ttk.Frame(main)
@@ -279,7 +298,8 @@ def run_gui(args) -> int:
     ttk.Label(bar, textvariable=search_info_var, style="Muted.TLabel").pack(side="left")
     tree_frame = ttk.Frame(main)
     tree_frame.pack(fill="both", expand=True)
-    tree = ttk.Treeview(tree_frame, columns=("nome", "estado", "tamanho"),
+    listing = ttk.Frame(tree_frame)
+    tree = ttk.Treeview(listing, columns=("nome", "estado", "tamanho"),
                         show="headings", selectmode="browse", height=5)
     for key, title, width in (("nome", "Nome", 200), ("estado", "Disponibilidade", 158),
                               ("tamanho", "Tamanho", 100)):
@@ -288,11 +308,34 @@ def run_gui(args) -> int:
     for orient, side, fill, command in [
         ("vertical", "right", "y", tree.yview), ("horizontal", "bottom", "x", tree.xview)
     ]:
-        scroll = ttk.Scrollbar(tree_frame, orient=orient, command=command)
+        scroll = ttk.Scrollbar(listing, orient=orient, command=command)
         scroll.pack(side=side, fill=fill)
         tree.configure(**{fill + "scrollcommand": scroll.set})
     tree.pack(fill="both", expand=True)
-    empty_label = ttk.Label(tree, textvariable=empty_var, justify="center",
+    grid = FileGrid(tree_frame, tree, rows, engine.sync_dir)
+    grid.pack(fill="both", expand=True)
+    mode = tk.StringVar(value="grid")
+
+    def focus_files():
+        (grid.canvas if mode.get() == "grid" else tree).focus_set()
+
+    def switch():
+        if mode.get() == "grid":
+            listing.pack_forget()
+            grid.pack(fill="both", expand=True)
+            grid.after_idle(grid.reveal)
+            grid.redraw()
+        else:
+            grid.pack_forget()
+            listing.pack(fill="both", expand=True)
+            if tree.focus():
+                tree.see(tree.focus())
+        focus_files()
+
+    for value, label in [("list", "☰ Lista"), ("grid", "▦ Grade")]:
+        ttk.Radiobutton(bar, text=label, value=value, variable=mode,
+                        command=switch).pack(side="right", padx=5)
+    empty_label = ttk.Label(tree_frame, textvariable=empty_var, justify="center",
                             style="Empty.TLabel", wraplength=350)
 
     def panel_label(**kwargs):
@@ -300,9 +343,9 @@ def run_gui(args) -> int:
         label.pack(anchor="w", fill="x", pady=(0, 8))
         return label
 
-    panel_label(text="Seleção")
-    name_label = panel_label(textvariable=selection_name, wraplength=210)
-    panel_label(textvariable=detail, wraplength=210)
+
+    name_label = panel_label(textvariable=selection_name, wraplength=185)
+    panel_label(textvariable=detail, wraplength=185)
     for key, title, callback, kind in [
         ("abrir", "↗  Abrir", lambda: do_open(), "Accent.TButton"),
         ("baixar", "↓  Baixar", lambda: do_download(), "TButton"),
@@ -312,22 +355,23 @@ def run_gui(args) -> int:
     ]:
         add_button(panel, key, title, callback, kind).pack(
             fill="x", pady=(14 if key == "apagar" else 3, 3))
-    cache_bar = ttk.Progressbar(panel, maximum=100, length=210)
+    cache_bar = ttk.Progressbar(panel, maximum=100, length=185)
     cache_bar.pack(side="bottom", fill="x", pady=(6, 0))
     ttk.Label(panel, textvariable=cache_var, style="Panel.TLabel").pack(
         side="bottom", anchor="w", pady=(12, 0))
 
     def update_selection(*_):
+        grid.redraw()
         entry = rows.get(next(iter(tree.selection()), ""))
         state = entry["state"] if entry else ""
         name = entry["name"] if entry else "Nenhum item"
         selection_name.set(name if len(name) <= 32 else name[:19] + "…" + name[-12:])
-        if entry and search_var.get().strip():
+        if entry and (search_var.get().strip() or section.get() != "home"):
             status_var.set(entry["path"])
         detail.set(entry["state_label"] if entry else "Selecione na lista")
         action_buttons["fixar"].configure(text="📌  Desafixar" if state == "pinned" else "📌  Fixar")
         enabled = {"adicionar", "nova_pasta", "atualizar"}
-        if folder[0]:
+        if folder[0] or section.get() != "home" or search_var.get().strip():
             enabled.add("voltar")
         if entry:
             enabled.update(("abrir", "fixar", "apagar"))
@@ -362,8 +406,16 @@ def run_gui(args) -> int:
 
     def refresh(announce: bool = True) -> None:
         query = search_var.get().strip()
-        entries = engine.list_entries(recursive=True) if query else engine.list_entries(folder[0])
-        tree.heading("nome", text="Nome e localização" if query else "Nome")
+        key = section.get()
+        locations = bool(query or key != "home")
+        entries = engine.list_entries(recursive=True) if locations else engine.list_entries(folder[0])
+        for k, button in nav.items():
+            button.configure(style="Active.TButton" if key == k and not query else "Nav.TButton")
+        if not query and key != "home":
+            entries = [e for e in entries if not e["is_dir"] and (
+                e["state"] == key or (key == "cached" and e["state"] != "cloud")
+                or vm.file_group(e["name"]) == key)]
+        tree.heading("nome", text="Nome e localização" if locations else "Nome")
         visible = vm.filter_entries(entries, query)
         previous = rows.get(next(iter(tree.selection()), ""), {}).get("path")
         keep = None
@@ -372,7 +424,7 @@ def run_gui(args) -> int:
         for entry in visible:
             row = vm.entry_row(entry)
             label = entry["name"]
-            if query:
+            if locations:
                 parent = entry["path"].rpartition("/")[0] or "Meus arquivos"
                 label += f"    ·    {parent}"
             iid = tree.insert(
@@ -382,7 +434,7 @@ def run_gui(args) -> int:
             rows[iid] = {**entry, **row}
             if entry["path"] == previous:
                 keep = iid
-        breadcrumb_var.set(folder[0].replace("/", "  ›  ") or "Meus arquivos")
+        breadcrumb_var.set("Resultados" if query else folder[0].replace("/", "  ›  ") or sections[key])
         count = len(visible)
         labels = ("resultado", "resultados") if query.strip() else ("item", "itens")
         search_info_var.set(f"{count} {labels[0] if count == 1 else labels[1]}")
@@ -390,7 +442,9 @@ def run_gui(args) -> int:
             empty_label.place_forget()
         else:
             empty_var.set("Nenhum resultado\nTente outro nome ou limpe a busca." if query.strip()
+                          else "Nenhum arquivo nesta categoria." if locations
                           else "Pasta vazia\nAdicione um arquivo ou crie uma pasta.")
+            empty_label.lift()
             empty_label.place(relx=.5, rely=.53, anchor="center", relwidth=.95)
         info = engine.cache_info()
         cache_var.set(f"Cache local\n{vm.format_size(info['usage'])} de {vm.format_size(info['limit'])}")
@@ -401,6 +455,7 @@ def run_gui(args) -> int:
             tree.selection_set(current)
             tree.focus(current)
             tree.see(current)
+        grid.reload(locations)
         update_selection()
         if announce:
             set_status(vm.breadcrumb(folder[0]))
@@ -450,10 +505,11 @@ def run_gui(args) -> int:
         if entry is None:
             return
         if entry["is_dir"]:
+            section.set("home")
             folder[0] = entry["path"]
             search_var.set("")
             refresh()
-            tree.focus_set()
+            focus_files()
             return
         run_operation("abrir", engine.materialize(entry["path"]),
                       f"Baixando e abrindo “{entry['name']}”…")
@@ -512,12 +568,17 @@ def run_gui(args) -> int:
         run_operation("atualizar", engine.sync_once(), "Atualizando…")
 
     def do_back() -> None:
-        if folder[0]:
+        if search_var.get().strip():
+            search_var.set("")
+            focus_files()
+        elif section.get() != "home":
+            navigate("home")
+        elif folder[0]:
             folder[0] = folder[0].rsplit("/", 1)[0] \
                 if "/" in folder[0] else ""
             search_var.set("")
             refresh()
-            tree.focus_set()
+            focus_files()
 
     def do_add_file() -> None:
         chosen = filedialog.askopenfilename(
@@ -579,6 +640,11 @@ def run_gui(args) -> int:
         root.configure(background=bg)
         style.configure(".", background=bg, foreground=fg, font=font(),
                         bordercolor=edge, lightcolor=bg, darkcolor=bg)
+        grid.appearance(font(), dark, accent, fg, bg)
+        style.configure("Brand.TLabel", background=tint, font=font(True, 7))
+        style.configure("Nav.TButton", background=tint, anchor="w", borderwidth=0, padding=(10, 4))
+        style.configure("Active.TButton", background=bg, foreground=accent, anchor="w",
+                        borderwidth=0, font=font(True), padding=(10, 4))
         style.configure("Panel.TFrame", background=tint)
         style.configure("Panel.TLabel", background=tint)
         style.configure("Title.TLabel", font=font(True, 7))
@@ -587,7 +653,7 @@ def run_gui(args) -> int:
         name_label.configure(font=font(True, 2))
         search_entry.configure(font=font())
         style.configure("TEntry", fieldbackground=bg, insertcolor=fg, padding=5)
-        style.configure("TButton", padding=(10, 7), width=0, relief="flat")
+        style.configure("TButton", padding=(10, 5), width=0, relief="flat")
         style.configure("TMenubutton", padding=(8, 7), background=tint)
         style.map("TMenubutton", background=[("active", edge)])
         style.configure("Danger.TButton", foreground=theme["erro"])
@@ -607,16 +673,23 @@ def run_gui(args) -> int:
         tree.tag_configure("drop", background=accent, foreground=ink)
         tree.column("estado", width=max(158, size * 14))
         tree.column("tamanho", width=size * 9)
-        root.minsize(800 + max(0, size - 12) * 20, 580 + max(0, size - 12) * 18)
+        root.minsize(880 + (size-10)*38, 690 + (size-10)*21)
 
     # Durante o arraste, mantenha a seleção no arquivo de origem.
     drag = {}
 
     def start_drag(event):
         drag.clear()
-        if busy[0] or tree.identify_region(event.x, event.y) != "cell":
+        if busy[0]:
             return
-        item = rows.get(tree.identify_row(event.y))
+        if event.widget == grid.canvas:
+            iid = grid.hit(event)
+            grid.select(iid)
+        elif tree.identify_region(event.x, event.y) == "cell":
+            iid = tree.identify_row(event.y)
+        else:
+            return
+        item = rows.get(iid)
         if item and not item["is_dir"]:
             drag.update(path=item["path"], x=event.x, y=event.y)
 
@@ -624,6 +697,10 @@ def run_gui(args) -> int:
         widget = root.winfo_containing(event.x_root, event.y_root)
         if widget == action_buttons["voltar"] and folder[0]:
             return folder[0].rpartition("/")[0], None
+        if widget == grid.canvas:
+            iid = grid.hit(event)
+            if iid and rows[iid]["is_dir"]:
+                return rows[iid]["path"], iid
         if widget == tree and tree.identify_region(event.x, event.y) == "cell":
             iid = tree.identify_row(event.y)
             item = rows.get(iid)
@@ -637,6 +714,7 @@ def run_gui(args) -> int:
             return
         if previous and tree.exists(previous):
             tree.item(previous, tags=drag["tags"])
+        grid.redraw()
         drag["highlight"] = iid
         if iid:
             drag["tags"] = tree.item(iid, "tags")
@@ -651,7 +729,7 @@ def run_gui(args) -> int:
         drag["active"] = True
         target, iid = drop_target(event)
         highlight_drop(iid)
-        tree.configure(cursor="hand2" if target is not None else "arrow")
+        event.widget.configure(cursor="hand2" if target is not None else "arrow")
         if target is None:
             set_status("Arraste até uma pasta ou pressione Esc para cancelar.")
         else:
@@ -662,6 +740,7 @@ def run_gui(args) -> int:
         if drag.get("active"):
             highlight_drop(None)
             tree.configure(cursor="")
+            grid.canvas.configure(cursor="")
             set_status("Movimento cancelado.")
         drag.clear()
 
@@ -678,13 +757,19 @@ def run_gui(args) -> int:
             run_operation("mover", engine.rename_path(source, dest),
                           f"Movendo {name}…")
 
+    grid.canvas.bind("<ButtonPress-1>", start_drag)
+    grid.canvas.bind("<B1-Motion>", drag_motion)
+    grid.canvas.bind("<ButtonRelease-1>", finish_drag)
+    grid.canvas.bind("<Escape>", cancel_drag)
+    grid.canvas.bind("<Return>", lambda _: do_open())
+    grid.canvas.bind("<Double-Button-1>", lambda e: do_open() if grid.hit(e) else None)
     tree.bind("<ButtonPress-1>", start_drag)
     tree.bind("<B1-Motion>", drag_motion)
     tree.bind("<ButtonRelease-1>", finish_drag)
     tree.bind("<Escape>", cancel_drag)
     tree.bind("<<TreeviewSelect>>", update_selection)
     search_entry.bind("<Escape>", lambda _: search_var.set(""))
-    search_entry.bind("<Return>", lambda _: tree.focus_set())
+    search_entry.bind("<Return>", lambda _: focus_files())
     if platform.system() == "Darwin":
         root.bind("<Command-f>", lambda _: search_entry.focus_set())
         root.bind("<Command-r>", lambda _: do_refresh())
@@ -726,7 +811,7 @@ def run_gui(args) -> int:
     apply_appearance()
     refresh()
     set_status("Arraste um arquivo para uma pasta ou use Enter para abrir.")
-    tree.focus_set()
+    focus_files()
     root.after(120, poll_done)
     log("interface gráfica aberta")
     root.mainloop()

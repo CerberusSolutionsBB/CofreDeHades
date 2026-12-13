@@ -202,3 +202,15 @@ def font_size(index: int) -> int:
 
 def next_font_index(index: int, delta: int) -> int:
     return max(0, min(len(FONT_SIZES) - 1, index + delta))
+
+
+def file_group(name: str) -> str:
+    suffix = name.rpartition(".")[2].casefold()
+    if suffix in ("jpg", "jpeg", "png", "webp", "gif", "bmp", "tiff", "heic", "avif"):
+        return "images"
+    if suffix in ("mp4", "mov", "mkv", "avi", "mp3", "wav", "m4a", "ogg", "flac"):
+        return "media"
+    if suffix in ("pdf", "doc", "docx", "txt", "rtf", "xls", "xlsx", "csv",
+                  "ppt", "pptx", "odt", "ods", "odp", "pages", "numbers", "md"):
+        return "docs"
+    return "other"
