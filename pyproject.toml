@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cofre-de-hades"
-version = "0.3.1"
+version = "0.4.0"
 description = "Cofre de Hades — sincronização criptografada usando o Telegram como armazenamento (interface gráfica, pasta montada, cache local)"
 readme = "README.md"
 requires-python = ">=3.10"

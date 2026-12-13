@@ -68,7 +68,7 @@ def test_shortcuts_and_font_zoom():
         assert expected in actions
     help_text = vm.shortcut_help_text()
     assert "Ctrl+F" in help_text and "F1" in help_text
-    assert vm.font_size(vm.DEFAULT_FONT_INDEX) == 12
+    assert vm.font_size(vm.DEFAULT_FONT_INDEX) == 10
     assert vm.next_font_index(0, -1) == 0
     assert vm.next_font_index(len(vm.FONT_SIZES) - 1, 1) == \
         len(vm.FONT_SIZES) - 1
@@ -244,3 +244,52 @@ def test_desktop_entry_and_systemd_not_enabled(tmp_path, monkeypatch):
     service_text = service.read_text()
     assert "mount" in service_text and "WantedBy=default.target" in service_text
     assert "Cofre de Hades.app" in desktop.mac_app_script()
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_move_to_folder_without_reupload(tmp_path, cached):
+    gateway, _, _, _, engine, local = seed(tmp_path, {"a.txt": b"abc"})
+    run(engine.mkdir("Fotos"))
+    if cached:
+        run(engine.pin("a.txt"))
+    before = list(gateway.blob_uploads)
+    run(engine.rename_path("a.txt", "Fotos/a.txt"))
+    assert engine.file_record("a.txt") is None
+    assert not (local / "a.txt").exists()
+    assert (local / "Fotos/a.txt").exists() == cached
+    assert engine.derived_state("Fotos/a.txt") == ("pinned" if cached else "cloud")
+    run(engine.rename_path("Fotos/a.txt", "a.txt"))
+    assert engine.file_record("a.txt")
+    assert gateway.blob_uploads == before
+
+
+def test_move_preserves_unsynced_destination(tmp_path):
+    from hades.crypto import VaultError
+
+    _, _, _, _, engine, local = seed(tmp_path, {"a.txt": b"abc"})
+    (local / "Fotos").mkdir()
+    dest = local / "Fotos/a.txt"
+    dest.write_bytes(b"local")
+    with pytest.raises(VaultError):
+        run(engine.rename_path("a.txt", "Fotos/a.txt"))
+    assert dest.read_bytes() == b"local"
+    assert engine.file_record("a.txt")
+
+
+def test_failed_unlock_releases_worker(monkeypatch):
+    from contextlib import asynccontextmanager
+    from hades import gui
+
+    @asynccontextmanager
+    async def reject(*args, **kwargs):
+        raise gui.IncorrectVaultPassword("Senha incorreta")
+        yield
+
+    monkeypatch.setattr(gui, "open_engine", reject)
+    worker = gui.EngineThread(None, "teste")
+    worker.start()
+    worker._thread.join(timeout=3)
+    assert worker.ready()
+    assert isinstance(worker.error, gui.IncorrectVaultPassword)
+    assert worker.password is None
+    assert worker.loop.is_closed()

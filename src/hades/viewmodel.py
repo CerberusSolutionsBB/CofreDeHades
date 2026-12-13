@@ -42,7 +42,7 @@ SHORTCUTS = [
 ]
 
 FONT_SIZES = [10, 11, 12, 14, 16, 18, 21]
-DEFAULT_FONT_INDEX = 2  # 12 pt
+DEFAULT_FONT_INDEX = 0  # 10 pt
 
 # Temas com contraste alto (texto sobre fundo sempre >= 7:1 nos pares
 # principais). "sistema" usa as cores padrão do Tk/ttk.

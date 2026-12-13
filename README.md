@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.3.1 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.4.0 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -6,7 +6,7 @@ nomes de arquivo, caminhos, estrutura de pastas e o registro de mudanças.
 Quem abrir o grupo no Telegram só vê arquivos com nome aleatório e texto
 ilegível.
 
-Na v0.3 você usa do jeito que preferir:
+Na v0.4 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
@@ -104,16 +104,17 @@ eles ficam num **cache interno**
 hades gui
 ```
 
-A janela pede a senha do cofre e mostra seus arquivos em linguagem
-simples: nome, onde está (**☁ Só na nuvem**, **⬇ Neste computador**,
-**📌 Fixado aqui**, **✎ Alterado, enviando** — sempre ícone + texto,
-nunca só cor) e tamanho. Busca nesta pasta, navegação por pastas,
-duplo clique (ou Enter) baixa e abre, e os botões fazem o resto:
-Baixar, Fixar/Desafixar, **Liberar espaço** (sai deste computador, continua
-no cofre), Adicionar arquivo, Nova pasta, Atualizar e **Apagar do cofre**
-(com confirmação que deixa a diferença óbvia). Embaixo, o medidor mostra
-quanto do espaço local está em uso e a barra de status conta, em texto,
-o que está acontecendo.
+A janela de desbloqueio aparece no centro da tela. Se a senha estiver
+incorreta, digite novamente no mesmo campo e pressione Enter.
+
+A janela principal abre maximizada com fonte de 10 pontos. Use **Visualizar**
+para ajustar a fonte e o tema. A lista mostra nome, disponibilidade e tamanho.
+Clique duas vezes ou pressione Enter para abrir. O painel lateral reúne as
+ações do item selecionado e mostra o uso do cache local.
+
+Para mover um arquivo dentro do cofre, arraste-o sobre uma pasta ou sobre
+**Voltar** para subir um nível. O cofre reutiliza o conteúdo já enviado.
+Pressione Esc durante o arraste para cancelar.
 
 ### Acessibilidade e atalhos
 

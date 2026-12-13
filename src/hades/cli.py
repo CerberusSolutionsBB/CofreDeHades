@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.3).
+"""Interface de linha de comando do Cofre de Hades (v0.4.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -293,6 +293,10 @@ def prepare_cache_dir(cfg: cfgmod.Config, say) -> Path:
     return cache_dir
 
 
+class IncorrectVaultPassword(RuntimeError):
+    """A senha informada não desbloqueou o cofre."""
+
+
 @asynccontextmanager
 async def open_engine(args: argparse.Namespace, quiet: bool = False,
                       vault_password: str | None = None,
@@ -400,7 +404,7 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False,
                     header, vault_password
                 )
             except crypto.VaultUnlockError:
-                raise RuntimeError(
+                raise IncorrectVaultPassword(
                     "Senha do cofre incorreta. Confira e tente de novo."
                 ) from None
             say("cofre aberto")
@@ -937,7 +941,7 @@ def config_cmd(args: argparse.Namespace) -> int:
 
 def status_cmd() -> int:
     cfg = cfgmod.load_config()
-    print("Cofre de Hades — status (v0.3, interface gráfica e pasta montada)")
+    print(f"Cofre de Hades — status (v{__version__}, interface gráfica e pasta montada)")
     print(f"  pasta montada      : {cfg.mount_path}")
     print(f"  cache interno      : {cfg.cache_path}")
     print(f"  limite do cache    : {cfgmod.format_size(cfg.cache_limit_bytes)}")

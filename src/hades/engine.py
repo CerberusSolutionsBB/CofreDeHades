@@ -533,7 +533,8 @@ class Engine:
         new = new.strip("/")
         if not old or not new or old == new:
             return
-        if self.file_record(new) is not None or self.is_dir(new):
+        if (self.file_record(new) is not None or self.is_dir(new)
+                or (self.sync_dir / new).exists()):
             raise crypto.VaultError(f"já existe algo com esse nome: {new}")
         record = self.file_record(old)
         if record is not None:

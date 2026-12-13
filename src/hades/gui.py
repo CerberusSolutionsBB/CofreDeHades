@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.3).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.4.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -26,7 +26,8 @@ import threading
 from pathlib import Path
 
 from . import viewmodel as vm
-from .cli import log, open_engine, open_with_default_app, record_status
+from .cli import (IncorrectVaultPassword, log, open_engine,
+                  open_with_default_app, record_status)
 
 
 def tkinter_missing_message() -> str:
@@ -73,17 +74,21 @@ class EngineThread:
                 await self._context.__aenter__()
 
         try:
-            self.loop.run_until_complete(enter())
+            self.loop.run_until_complete(asyncio.wait_for(enter(), 180))
         except BaseException as exc:  # noqa: BLE001 - mostrado na janela
             self.error = exc
-            self._ready.set()
+            self.loop.close()
             return
-        self._ready.set()
+        finally:
+            self.password = None
+            self._ready.set()
         self.loop.run_forever()
 
-    def start(self, timeout: float = 180) -> bool:
+    def start(self) -> None:
         self._thread.start()
-        return self._ready.wait(timeout) and self.error is None
+
+    def ready(self) -> bool:
+        return self._ready.is_set()
 
     def submit(self, coro, done: queue.Queue, tag: str) -> None:
         future = asyncio.run_coroutine_threadsafe(coro, self.loop)
@@ -116,68 +121,110 @@ def run_gui(args) -> int:
         print(tkinter_missing_message())
         return 2
 
+    from tkinter.font import nametofont
+
     root = tk.Tk()
+    family = nametofont("TkDefaultFont").actual("family")
     root.title("Cofre de Hades")
-    root.minsize(760, 520)
-    root.geometry("920x620")
+    root.minsize(800, 580)
+    root.geometry("1080x710")
 
     font_index = [vm.DEFAULT_FONT_INDEX]
     theme_name = ["claro"]
 
     def font(bold: bool = False, bigger: int = 0):
         size = vm.font_size(font_index[0]) + bigger
-        return ("TkDefaultFont", size, "bold" if bold else "normal")
+        return (family, size, "bold" if bold else "normal")
 
     # ---------- senha do cofre ----------
-    password_holder: dict[str, str | None] = {"value": None}
+    worker: EngineThread | None = None
+    root.withdraw()
     dialog = tk.Toplevel(root)
+    dialog.withdraw()
     dialog.title("Abrir o Cofre de Hades")
-    dialog.transient(root)
-    dialog.grab_set()
-    tk.Label(
-        dialog,
-        text="Digite a senha do cofre para abrir seus arquivos.",
-        font=font(), wraplength=420, justify="left",
-    ).pack(padx=20, pady=(20, 8), anchor="w")
-    tk.Label(dialog, text="Senha do cofre:", font=font()).pack(
-        padx=20, anchor="w")
-    password_entry = tk.Entry(dialog, show="•", font=font(), width=36)
-    password_entry.pack(padx=20, pady=(4, 16), ipady=6)
-    buttons = tk.Frame(dialog)
-    buttons.pack(padx=20, pady=(0, 20), anchor="e")
+    dialog.resizable(False, False)
+    card = ttk.Frame(dialog, padding=30)
+    card.pack(fill="both", expand=True)
+    ttk.Label(card, text="Cofre de Hades", font=font(True, 12)).pack(anchor="w")
+    ttk.Label(card, text="Desbloqueie o cofre para acessar seus arquivos.",
+              font=font()).pack(anchor="w", pady=(4, 24))
+    ttk.Label(card, text="Senha do cofre", font=font(True)).pack(anchor="w")
+    password_entry = ttk.Entry(card, show="•", font=font(False, 3), width=34)
+    password_entry.pack(fill="x", pady=(6, 0), ipady=4)
+    feedback = ttk.Label(card, text="", width=40, font=font())
+    feedback.pack(fill="x", pady=(5, 12))
+    buttons = ttk.Frame(card)
+    buttons.pack(fill="x")
+
+    def check_unlock() -> None:
+        nonlocal worker
+        if not worker.ready():
+            dialog.after(80, check_unlock)
+            return
+        error = worker.error
+        if error is None:
+            dialog.destroy()
+            return
+        worker = None
+        password_entry.configure(state="normal")
+        unlock.configure(state="normal")
+        if isinstance(error, IncorrectVaultPassword):
+            feedback.configure(text="Senha incorreta. Tente novamente.", foreground="#dc5555")
+        else:
+            feedback.configure(text="")
+            messagebox.showerror("Não consegui abrir o cofre",
+                                 str(error) or "Tempo de conexão esgotado.", parent=dialog)
+        password_entry.focus_force()
 
     def confirm_password() -> None:
-        password_holder["value"] = password_entry.get()
-        dialog.destroy()
+        nonlocal worker
+        if worker is not None:
+            return
+        password = password_entry.get()
+        if not password:
+            feedback.configure(text="Digite a senha do cofre.", foreground="#dc5555")
+            password_entry.focus_set()
+            return
+        password_entry.delete(0, "end")
+        password_entry.configure(state="disabled")
+        unlock.configure(state="disabled")
+        feedback.configure(text="Desbloqueando…", foreground="")
+        worker = EngineThread(args, password)
+        worker.start()
+        dialog.after(80, check_unlock)
 
     def cancel_password() -> None:
-        password_holder["value"] = None
+        nonlocal worker
+        worker = None
         dialog.destroy()
 
-    tk.Button(buttons, text="Cancelar", font=font(), padx=16, pady=8,
-              command=cancel_password).pack(side="left", padx=(0, 10))
-    tk.Button(buttons, text="Abrir o cofre", font=font(bold=True),
-              padx=16, pady=8, command=confirm_password).pack(side="left")
+    unlock = ttk.Button(buttons, text="Desbloquear", default="active",
+                        command=confirm_password)
+    unlock.pack(side="right")
+    ttk.Button(buttons, text="Cancelar", command=cancel_password).pack(side="right", padx=8)
+    dialog.protocol("WM_DELETE_WINDOW", cancel_password)
     dialog.bind("<Return>", lambda _e: confirm_password())
     dialog.bind("<Escape>", lambda _e: cancel_password())
-    password_entry.focus_set()
-    root.withdraw()
+    dialog.update_idletasks()
+    x = max(0, (dialog.winfo_screenwidth() - dialog.winfo_reqwidth()) // 2)
+    y = max(0, (dialog.winfo_screenheight() - dialog.winfo_reqheight()) // 2)
+    dialog.geometry(f"+{x}+{y}")
+    dialog.deiconify()
+    dialog.wait_visibility()
+    dialog.lift()
+    dialog.grab_set()
+    password_entry.focus_force()
     root.wait_window(dialog)
-    if not password_holder["value"]:
+    if worker is None:
         root.destroy()
         return 0
     root.deiconify()
+    if root.tk.call("tk", "windowingsystem") == "x11":
+        root.attributes("-zoomed", True)
+    else:
+        root.state("zoomed")
 
     status_var = tk.StringVar(value="Conectando e abrindo o cofre…")
-    worker = EngineThread(args, password_holder["value"])
-    if not worker.start():
-        message = (
-            str(worker.error) if worker.error
-            else "Demorou demais para conectar. Tente de novo."
-        )
-        messagebox.showerror("Não consegui abrir o cofre", message)
-        root.destroy()
-        return 2
     engine = worker.engine
     done: queue.Queue = queue.Queue()
     folder = [""]
@@ -185,64 +232,109 @@ def run_gui(args) -> int:
     busy = [False]
 
     # ---------- estrutura da janela (ordem lógica de tabulação) ----------
-    header = tk.Frame(root)
-    header.pack(fill="x", padx=16, pady=(14, 4))
-    title_label = tk.Label(header, text="Cofre de Hades", font=font(True, 6))
-    title_label.pack(side="left")
-    breadcrumb_var = tk.StringVar(value=vm.breadcrumb(""))
-    tk.Label(header, textvariable=breadcrumb_var, font=font()).pack(
-        side="left", padx=(16, 0))
-
-    search_frame = tk.Frame(root)
-    search_frame.pack(fill="x", padx=16, pady=6)
-    tk.Label(search_frame, text="Buscar nesta pasta:", font=font()).pack(
-        side="left")
-    search_var = tk.StringVar()
-    search_entry = tk.Entry(search_frame, textvariable=search_var,
-                            font=font())
-    search_entry.pack(side="left", fill="x", expand=True, padx=10, ipady=6)
-    clear_button = tk.Button(
-        search_frame, text="Limpar busca", font=font(), padx=12, pady=6,
-        command=lambda: search_var.set(""))
-    clear_button.pack(side="left")
-    search_info_var = tk.StringVar(value="")
-    tk.Label(root, textvariable=search_info_var, font=font()).pack(
-        anchor="w", padx=16)
-
-    tree_frame = tk.Frame(root)
-    tree_frame.pack(fill="both", expand=True, padx=16, pady=6)
     style = ttk.Style(root)
-    tree = ttk.Treeview(
-        tree_frame, columns=("estado", "tamanho"), show="tree headings",
-        selectmode="browse")
-    tree.heading("#0", text="Nome")
-    tree.heading("estado", text="Onde está")
-    tree.heading("tamanho", text="Tamanho")
-    tree.column("#0", width=420, stretch=True)
-    tree.column("estado", width=210, stretch=False)
-    tree.column("tamanho", width=130, stretch=False)
-    scrollbar = ttk.Scrollbar(tree_frame, orient="vertical",
-                              command=tree.yview)
-    tree.configure(yscrollcommand=scrollbar.set)
-    tree.pack(side="left", fill="both", expand=True)
-    scrollbar.pack(side="right", fill="y")
+    style.theme_use("clam")
+    header = ttk.Frame(root, padding=(20, 16))
+    header.pack(fill="x")
+    breadcrumb_var = tk.StringVar()
+    search_var = tk.StringVar()
+    cache_var = tk.StringVar()
+    empty_var = tk.StringVar()
+    selection_name = tk.StringVar()
+    detail = tk.StringVar()
+    action_buttons = {}
 
-    empty_var = tk.StringVar(value="")
-    empty_label = tk.Label(root, textvariable=empty_var, font=font(),
-                           justify="center")
-    empty_label.pack(pady=4)
-
-    actions = tk.Frame(root)
-    actions.pack(fill="x", padx=16, pady=6)
-    action_buttons: dict[str, tk.Button] = {}
-
-    def add_button(key: str, text: str, command, primary: bool = False):
-        button = tk.Button(
-            actions, text=text, font=font(bold=primary),
-            padx=14, pady=10, command=command)
-        button.pack(side="left", padx=(0, 8), pady=4)
+    def add_button(parent, key, title, command, kind="TButton"):
+        button = ttk.Button(parent, text=title, style=kind, command=command)
         action_buttons[key] = button
         return button
+
+    add_button(header, "voltar", "← Voltar", lambda: do_back()).pack(side="left")
+    ttk.Label(header, textvariable=breadcrumb_var, style="Title.TLabel",
+              anchor="w").pack(side="left", padx=12, fill="x", expand=True)
+    add_button(header, "adicionar", "+ Adicionar arquivo", lambda: do_add_file(),
+               "Accent.TButton").pack(side="right")
+    add_button(header, "nova_pasta", "📁  Nova pasta", lambda: do_new_folder()).pack(
+        side="right", padx=8)
+
+    footer = ttk.Frame(root, padding=(20, 10))
+    footer.pack(side="bottom", fill="x")
+    progress = ttk.Progressbar(footer, mode="indeterminate", length=90)
+    status_label = ttk.Label(footer, textvariable=status_var, anchor="w", width=1)
+    status_label.pack(fill="x", expand=True, side="left")
+    panel = ttk.Frame(root, style="Panel.TFrame", padding=(16, 16))
+    panel.pack(side="right", fill="y", padx=(0, 20))
+    main = ttk.Frame(root)
+    main.pack(fill="both", expand=True, padx=(20, 14))
+    search = ttk.Frame(main)
+    search.pack(fill="x", pady=(0, 12))
+    ttk.Label(search, text="Buscar nesta pasta").pack(side="left", padx=(0, 8))
+    ttk.Button(search, text="Limpar", command=lambda: search_var.set("")).pack(side="right")
+    search_entry = ttk.Entry(search, textvariable=search_var, width=8)
+    search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=3)
+    bar = ttk.Frame(main)
+    bar.pack(side="bottom", fill="x", pady=(10, 0))
+    search_info_var = tk.StringVar()
+    add_button(bar, "atualizar", "↻  Atualizar", lambda: do_refresh()).pack(side="right")
+    ttk.Label(bar, textvariable=search_info_var, style="Muted.TLabel").pack(side="left")
+    tree_frame = ttk.Frame(main)
+    tree_frame.pack(fill="both", expand=True)
+    tree = ttk.Treeview(tree_frame, columns=("nome", "estado", "tamanho"),
+                        show="headings", selectmode="browse", height=5)
+    for key, title, width in (("nome", "Nome", 200), ("estado", "Disponibilidade", 158),
+                              ("tamanho", "Tamanho", 100)):
+        tree.heading(key, text=title, anchor="w")
+        tree.column(key, width=width, minwidth=90, stretch=key == "nome")
+    for orient, side, fill, command in [
+        ("vertical", "right", "y", tree.yview), ("horizontal", "bottom", "x", tree.xview)
+    ]:
+        scroll = ttk.Scrollbar(tree_frame, orient=orient, command=command)
+        scroll.pack(side=side, fill=fill)
+        tree.configure(**{fill + "scrollcommand": scroll.set})
+    tree.pack(fill="both", expand=True)
+    empty_label = ttk.Label(tree, textvariable=empty_var, justify="center",
+                            style="Empty.TLabel", wraplength=350)
+
+    def panel_label(**kwargs):
+        label = ttk.Label(panel, style="Panel.TLabel", **kwargs)
+        label.pack(anchor="w", fill="x", pady=(0, 8))
+        return label
+
+    panel_label(text="Seleção")
+    name_label = panel_label(textvariable=selection_name, wraplength=210)
+    panel_label(textvariable=detail, wraplength=210)
+    for key, title, callback, kind in [
+        ("abrir", "↗  Abrir", lambda: do_open(), "Accent.TButton"),
+        ("baixar", "↓  Baixar", lambda: do_download(), "TButton"),
+        ("fixar", "📌  Fixar", lambda: do_pin(), "TButton"),
+        ("liberar", "☁  Liberar espaço", lambda: do_release(), "TButton"),
+        ("apagar", "🗑  Apagar do cofre…", lambda: do_delete(), "Danger.TButton"),
+    ]:
+        add_button(panel, key, title, callback, kind).pack(
+            fill="x", pady=(14 if key == "apagar" else 3, 3))
+    cache_bar = ttk.Progressbar(panel, maximum=100, length=210)
+    cache_bar.pack(side="bottom", fill="x", pady=(6, 0))
+    ttk.Label(panel, textvariable=cache_var, style="Panel.TLabel").pack(
+        side="bottom", anchor="w", pady=(12, 0))
+
+    def update_selection(*_):
+        entry = rows.get(next(iter(tree.selection()), ""))
+        state = entry["state"] if entry else ""
+        name = entry["name"] if entry else "Nenhum item"
+        selection_name.set(name if len(name) <= 32 else name[:19] + "…" + name[-12:])
+        detail.set(entry["state_label"] if entry else "Selecione na lista")
+        action_buttons["fixar"].configure(text="📌  Desafixar" if state == "pinned" else "📌  Fixar")
+        enabled = {"adicionar", "nova_pasta", "atualizar"}
+        if folder[0]:
+            enabled.add("voltar")
+        if entry:
+            enabled.update(("abrir", "fixar", "apagar"))
+            if state == "cloud":
+                enabled.add("baixar")
+            if state in ("cached", "dir"):
+                enabled.add("liberar")
+        for key, button in action_buttons.items():
+            button.configure(state="normal" if key in enabled and not busy[0] else "disabled")
 
     # ---------- operações ----------
     def set_status(text: str) -> None:
@@ -250,13 +342,14 @@ def run_gui(args) -> int:
 
     def set_busy(value: bool, text: str = "") -> None:
         busy[0] = value
-        for button in action_buttons.values():
-            button.configure(state="disabled" if value else "normal")
+        update_selection()
         if value:
+            progress.pack(side="right")
             progress.start(12)
             set_status(text or "Trabalhando…")
         else:
             progress.stop()
+            progress.pack_forget()
 
     def selected() -> dict | None:
         selection = tree.selection()
@@ -269,33 +362,45 @@ def run_gui(args) -> int:
         entries = engine.list_entries(folder[0])
         query = search_var.get()
         visible = vm.filter_entries(entries, query)
+        previous = rows.get(next(iter(tree.selection()), ""), {}).get("path")
+        keep = None
         tree.delete(*tree.get_children())
         rows.clear()
         for entry in visible:
             row = vm.entry_row(entry)
             iid = tree.insert(
-                "", "end", text=row["name"],
-                values=(row["state_label"], row["detail"]))
+                "", "end", values=(("📁  " if entry["is_dir"] else "📄  ") + entry["name"],
+                                   row["state_label"], row["detail"]),
+                tags=("alternate",) if len(rows) % 2 else ())
             rows[iid] = {**entry, **row}
-        breadcrumb_var.set(vm.breadcrumb(folder[0]))
-        search_info_var.set(
-            vm.search_result_text(query, len(visible), folder[0]))
-        empty_var.set(
-            vm.empty_state_text(folder[0], query) if not visible else "")
+            if entry["path"] == previous:
+                keep = iid
+        breadcrumb_var.set(folder[0].replace("/", "  ›  ") or "Meus arquivos")
+        count = len(visible)
+        labels = ("resultado", "resultados") if query.strip() else ("item", "itens")
+        search_info_var.set(f"{count} {labels[0] if count == 1 else labels[1]}")
+        if visible:
+            empty_label.place_forget()
+        else:
+            empty_var.set("Nenhum resultado\nTente outro nome ou limpe a busca." if query.strip()
+                          else "Pasta vazia\nAdicione um arquivo ou crie uma pasta.")
+            empty_label.place(relx=.5, rely=.53, anchor="center", relwidth=.95)
         info = engine.cache_info()
-        cache_var.set(vm.cache_text(info))
+        cache_var.set(f"Cache local\n{vm.format_size(info['usage'])} de {vm.format_size(info['limit'])}")
         cache_bar.configure(value=vm.cache_fraction(info) * 100)
         children = tree.get_children()
         if children:
-            tree.selection_set(children[0])
-            tree.focus(children[0])
+            current = keep or children[0]
+            tree.selection_set(current)
+            tree.focus(current)
+            tree.see(current)
+        update_selection()
         if announce:
-            set_status(
-                f"{len(visible)} item(ns) em "
-                f"{'/' + folder[0] if folder[0] else 'raiz do cofre'}.")
+            set_status(vm.breadcrumb(folder[0]))
 
     def run_operation(tag: str, coro, working: str) -> None:
         if busy[0]:
+            coro.close()
             set_status("Espere a operação atual terminar.")
             return
         set_busy(True, working)
@@ -320,6 +425,7 @@ def run_gui(args) -> int:
                                    "guardado no cofre.",
                         "apagar": "Apagado do cofre.",
                         "adicionar": "Arquivo guardado no cofre.",
+                        "mover": "Arquivo movido.",
                         "nova_pasta": "Pasta criada.",
                     }
                     set_status(messages.get(tag, "Pronto."))
@@ -331,6 +437,8 @@ def run_gui(args) -> int:
         root.after(120, poll_done)
 
     def do_open() -> None:
+        if busy[0]:
+            return
         entry = selected()
         if entry is None:
             return
@@ -423,7 +531,7 @@ def run_gui(args) -> int:
 
     def do_new_folder() -> None:
         name = simpledialog.askstring(
-            "Nova pasta", "Nome da nova pasta:", parent=root)
+            "📁  Nova pasta", "Nome da nova pasta:", parent=root)
         if not name or not name.strip():
             return
         rel = f"{folder[0]}/{name.strip()}" if folder[0] else name.strip()
@@ -442,86 +550,141 @@ def run_gui(args) -> int:
         apply_appearance()
         set_status(f"Tema {theme_name[0]} de alto contraste ativado.")
 
-    add_button("voltar", "← Voltar (Alt+↑)", do_back)
-    add_button("abrir", "Abrir (Enter)", do_open, primary=True)
-    add_button("baixar", "Baixar (Ctrl+D)", do_download)
-    add_button("fixar", "Fixar / Desafixar (Ctrl+P)", do_pin)
-    add_button("liberar", "Liberar espaço (Ctrl+E)", do_release)
-    add_button("adicionar", "Adicionar arquivo…", do_add_file)
-    add_button("nova_pasta", "Nova pasta", do_new_folder)
-    add_button("atualizar", "Atualizar (F5)", do_refresh)
-    add_button("apagar", "Apagar do cofre", do_delete)
+    settings = ttk.Menubutton(bar, text="Visualizar")
+    settings.pack(side="right", padx=8)
+    view = tk.Menu(settings, tearoff=False)
+    settings.configure(menu=view)
+    view.add_command(label="Aumentar letra", command=lambda: change_font(1))
+    view.add_command(label="Diminuir letra", command=lambda: change_font(-1))
+    view.add_command(label="Alternar tema claro e escuro", command=toggle_theme)
+    view.add_separator()
+    view.add_command(label="Atalhos de teclado", command=show_shortcuts, accelerator="F1")
 
-    tools = tk.Frame(root)
-    tools.pack(fill="x", padx=16, pady=(0, 4))
-    tk.Button(tools, text="Letra maior (Ctrl++)", font=font(), padx=12,
-              pady=8, command=lambda: change_font(1)).pack(
-                  side="left", padx=(0, 8))
-    tk.Button(tools, text="Letra menor (Ctrl+-)", font=font(), padx=12,
-              pady=8, command=lambda: change_font(-1)).pack(
-                  side="left", padx=(0, 8))
-    tk.Button(tools, text="Tema claro/escuro", font=font(), padx=12,
-              pady=8, command=toggle_theme).pack(side="left", padx=(0, 8))
-    tk.Button(tools, text="Atalhos de teclado (F1)", font=font(), padx=12,
-              pady=8, command=show_shortcuts).pack(side="left")
-
-    cache_var = tk.StringVar(value="")
-    tk.Label(root, textvariable=cache_var, font=font()).pack(
-        anchor="w", padx=16, pady=(6, 2))
-    cache_bar = ttk.Progressbar(root, maximum=100)
-    cache_bar.pack(fill="x", padx=16, pady=(0, 6))
-
-    progress = ttk.Progressbar(root, mode="indeterminate")
-    progress.pack(fill="x", padx=16, pady=(0, 4))
-    status_label = tk.Label(
-        root, textvariable=status_var, font=font(bold=True),
-        anchor="w", relief="sunken", padx=10, pady=8)
-    status_label.pack(fill="x", padx=16, pady=(0, 14))
 
     def apply_appearance() -> None:
         theme = vm.THEMES[theme_name[0]]
+        dark = theme_name[0] == "escuro"
+        bg, fg = theme["fundo"], theme["texto"]
+        tint = "#242934" if dark else "#eef3fa"
+        edge = "#47546b" if dark else "#d3dce8"
+        accent, ink = theme["destaque"], theme["destaque_texto"]
         size = vm.font_size(font_index[0])
-        style.configure(
-            "Treeview", font=("TkDefaultFont", size),
-            rowheight=max(30, size * 2 + 8),
-            background=theme["fundo"], foreground=theme["texto"],
-            fieldbackground=theme["fundo"])
-        style.configure(
-            "Treeview.Heading", font=("TkDefaultFont", size, "bold"),
-            background=theme["fundo"], foreground=theme["texto"])
-        style.map(
-            "Treeview",
-            background=[("selected", theme["selecao"])],
-            foreground=[("selected", theme["selecao_texto"])])
-        root.configure(background=theme["fundo"])
-        for widget in root.winfo_children():
-            _paint(widget, theme)
+        root.configure(background=bg)
+        style.configure(".", background=bg, foreground=fg, font=font(),
+                        bordercolor=edge, lightcolor=bg, darkcolor=bg)
+        style.configure("Panel.TFrame", background=tint)
+        style.configure("Panel.TLabel", background=tint)
+        style.configure("Title.TLabel", font=font(True, 7))
+        style.configure("Empty.TLabel", font=font(True, 2), anchor="center")
+        style.configure("Muted.TLabel", foreground=theme["suave"])
+        name_label.configure(font=font(True, 2))
+        search_entry.configure(font=font())
+        style.configure("TEntry", fieldbackground=bg, insertcolor=fg, padding=5)
+        style.configure("TButton", padding=(10, 7), width=0, relief="flat")
+        style.configure("TMenubutton", padding=(8, 7), background=tint)
+        style.map("TMenubutton", background=[("active", edge)])
+        style.configure("Danger.TButton", foreground=theme["erro"])
+        style.configure("Accent.TButton", background=accent, foreground=ink, font=font(True))
+        for kind in ("TButton", "Accent.TButton", "Danger.TButton"):
+            style.map(kind, background=[("disabled", tint), ("active", accent)],
+                      foreground=[("disabled", theme["suave"]), ("active", ink)],
+                      bordercolor=[("focus", accent)])
+        style.configure("Horizontal.TProgressbar", background=accent, troughcolor=edge)
+        style.configure("Treeview", font=font(), rowheight=size * 2 + 14,
+                        background=bg, foreground=fg, fieldbackground=bg)
+        style.configure("Treeview.Heading", font=font(True), padding=8,
+                        background=tint, foreground=fg, relief="flat")
+        style.map("Treeview.Heading", background=[("active", edge)])
+        style.map("Treeview", background=[("selected", accent)], foreground=[("selected", ink)])
+        tree.tag_configure("alternate", background=tint)
+        tree.tag_configure("drop", background=accent, foreground=ink)
+        tree.column("estado", width=max(158, size * 14))
+        tree.column("tamanho", width=size * 9)
+        root.minsize(800 + max(0, size - 12) * 20, 580 + max(0, size - 12) * 18)
 
-    def _paint(widget, theme) -> None:
-        try:
-            if isinstance(widget, (tk.Frame, tk.Label)):
-                widget.configure(background=theme["fundo"],
-                                 foreground=theme["texto"])
-            elif isinstance(widget, tk.Button):
-                widget.configure(
-                    background=theme["fundo"], foreground=theme["texto"],
-                    activebackground=theme["destaque"],
-                    activeforeground=theme["destaque_texto"],
-                    highlightthickness=2,
-                    highlightcolor=theme["destaque"])
-            elif isinstance(widget, tk.Entry):
-                widget.configure(
-                    background=theme["fundo"], foreground=theme["texto"],
-                    insertbackground=theme["texto"],
-                    highlightthickness=2,
-                    highlightcolor=theme["destaque"])
-        except tk.TclError:
-            pass
-        for child in widget.winfo_children():
-            _paint(child, theme)
+    # Durante o arraste, mantenha a seleção no arquivo de origem.
+    drag = {}
+
+    def start_drag(event):
+        drag.clear()
+        if busy[0] or tree.identify_region(event.x, event.y) != "cell":
+            return
+        item = rows.get(tree.identify_row(event.y))
+        if item and not item["is_dir"]:
+            drag.update(path=item["path"], x=event.x, y=event.y)
+
+    def drop_target(event):
+        widget = root.winfo_containing(event.x_root, event.y_root)
+        if widget == action_buttons["voltar"] and folder[0]:
+            return folder[0].rpartition("/")[0], None
+        if widget == tree and tree.identify_region(event.x, event.y) == "cell":
+            iid = tree.identify_row(event.y)
+            item = rows.get(iid)
+            if item and item["is_dir"]:
+                return item["path"], iid
+        return None, None
+
+    def highlight_drop(iid):
+        previous = drag.get("highlight")
+        if previous == iid:
+            return
+        if previous and tree.exists(previous):
+            tree.item(previous, tags=drag["tags"])
+        drag["highlight"] = iid
+        if iid:
+            drag["tags"] = tree.item(iid, "tags")
+            tree.item(iid, tags=("drop",))
+
+    def drag_motion(event):
+        if not drag:
+            return
+        if not drag.get("active") and max(abs(event.x - drag["x"]),
+                                          abs(event.y - drag["y"])) < 5:
+            return "break"
+        drag["active"] = True
+        target, iid = drop_target(event)
+        highlight_drop(iid)
+        tree.configure(cursor="hand2" if target is not None else "arrow")
+        if target is None:
+            set_status("Arraste até uma pasta ou pressione Esc para cancelar.")
+        else:
+            set_status(f"Solte para mover para {target or 'Meus arquivos'}.")
+        return "break"
+
+    def cancel_drag(event=None):
+        if drag.get("active"):
+            highlight_drop(None)
+            tree.configure(cursor="")
+            set_status("Movimento cancelado.")
+        drag.clear()
+
+    def finish_drag(event):
+        if not drag.get("active"):
+            drag.clear()
+            return
+        source = drag["path"]
+        target, _ = drop_target(event)
+        cancel_drag()
+        if target is not None and not busy[0]:
+            name = source.rsplit("/", 1)[-1]
+            dest = f"{target}/{name}" if target else name
+            run_operation("mover", engine.rename_path(source, dest),
+                          f"Movendo {name}…")
+
+    tree.bind("<ButtonPress-1>", start_drag)
+    tree.bind("<B1-Motion>", drag_motion)
+    tree.bind("<ButtonRelease-1>", finish_drag)
+    tree.bind("<Escape>", cancel_drag)
+    tree.bind("<<TreeviewSelect>>", update_selection)
+    search_entry.bind("<Escape>", lambda _: search_var.set(""))
+    search_entry.bind("<Return>", lambda _: tree.focus_set())
+    if platform.system() == "Darwin":
+        root.bind("<Command-f>", lambda _: search_entry.focus_set())
+        root.bind("<Command-r>", lambda _: do_refresh())
+        root.bind("<Command-Up>", lambda _: do_back())
 
     # ---------- teclado ----------
-    tree.bind("<Double-Button-1>", lambda _e: do_open())
+    tree.bind("<Double-Button-1>", lambda e: do_open() if tree.identify_row(e.y) else None)
     tree.bind("<Return>", lambda _e: do_open())
     root.bind("<Control-f>", lambda _e: search_entry.focus_set())
     root.bind("<F5>", lambda _e: do_refresh())
@@ -547,7 +710,7 @@ def run_gui(args) -> int:
     root.protocol("WM_DELETE_WINDOW", on_close)
     apply_appearance()
     refresh()
-    set_status("Cofre aberto. Use as setas para escolher e Enter para abrir.")
+    set_status("Arraste um arquivo para uma pasta ou use Enter para abrir.")
     tree.focus_set()
     root.after(120, poll_done)
     log("interface gráfica aberta")
