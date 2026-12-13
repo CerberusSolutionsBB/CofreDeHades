@@ -7,6 +7,8 @@ alto contraste. A janela (gui.py) só desenha o que está aqui.
 
 from __future__ import annotations
 
+import unicodedata
+
 from .config import format_size
 
 # Estado -> (ícone textual, rótulo, explicação curta). Ícone sempre junto
@@ -33,7 +35,7 @@ SHORTCUTS = [
     ("Ctrl+D", "baixar", "Baixar o arquivo para este computador"),
     ("Ctrl+P", "fixar", "Fixar ou desafixar neste computador"),
     ("Ctrl+E", "liberar", "Liberar espaço (sem apagar do cofre)"),
-    ("Alt+↑", "voltar", "Voltar para a pasta anterior"),
+    ("Backspace ou Alt+↑", "voltar", "Subir uma pasta fora do campo de busca"),
     ("Ctrl++", "aumentar_fonte", "Aumentar o tamanho da letra"),
     ("Ctrl+-", "diminuir_fonte", "Diminuir o tamanho da letra"),
     ("F1", "ajuda", "Mostrar os atalhos de teclado"),
@@ -88,11 +90,16 @@ def entry_row(entry: dict) -> dict:
 
 
 def filter_entries(entries: list[dict], query: str) -> list[dict]:
-    """Busca simples por nome, sem diferenciar maiúsculas."""
-    text = (query or "").strip().lower()
+    """Compara nomes ou caminhos, inclusive acentos decompostos do macOS."""
+    def normalize(value: str) -> str:
+        return "".join(c for c in unicodedata.normalize("NFD", value.casefold())
+                       if not unicodedata.combining(c))
+
+    text = normalize(query.strip())
     if not text:
         return list(entries)
-    return [e for e in entries if text in e["name"].lower()]
+    key = "path" if "/" in text else "name"
+    return [e for e in entries if text in normalize(e[key])]
 
 
 def search_result_text(query: str, found: int, folder: str) -> str:

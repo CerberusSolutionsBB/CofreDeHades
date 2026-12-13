@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.4.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.4.1).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -268,7 +268,7 @@ def run_gui(args) -> int:
     main.pack(fill="both", expand=True, padx=(20, 14))
     search = ttk.Frame(main)
     search.pack(fill="x", pady=(0, 12))
-    ttk.Label(search, text="Buscar nesta pasta").pack(side="left", padx=(0, 8))
+    ttk.Label(search, text="Buscar em todo o cofre").pack(side="left", padx=(0, 8))
     ttk.Button(search, text="Limpar", command=lambda: search_var.set("")).pack(side="right")
     search_entry = ttk.Entry(search, textvariable=search_var, width=8)
     search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=3)
@@ -322,6 +322,8 @@ def run_gui(args) -> int:
         state = entry["state"] if entry else ""
         name = entry["name"] if entry else "Nenhum item"
         selection_name.set(name if len(name) <= 32 else name[:19] + "…" + name[-12:])
+        if entry and search_var.get().strip():
+            status_var.set(entry["path"])
         detail.set(entry["state_label"] if entry else "Selecione na lista")
         action_buttons["fixar"].configure(text="📌  Desafixar" if state == "pinned" else "📌  Fixar")
         enabled = {"adicionar", "nova_pasta", "atualizar"}
@@ -359,8 +361,9 @@ def run_gui(args) -> int:
         return rows.get(selection[0])
 
     def refresh(announce: bool = True) -> None:
-        entries = engine.list_entries(folder[0])
-        query = search_var.get()
+        query = search_var.get().strip()
+        entries = engine.list_entries(recursive=True) if query else engine.list_entries(folder[0])
+        tree.heading("nome", text="Nome e localização" if query else "Nome")
         visible = vm.filter_entries(entries, query)
         previous = rows.get(next(iter(tree.selection()), ""), {}).get("path")
         keep = None
@@ -368,8 +371,12 @@ def run_gui(args) -> int:
         rows.clear()
         for entry in visible:
             row = vm.entry_row(entry)
+            label = entry["name"]
+            if query:
+                parent = entry["path"].rpartition("/")[0] or "Meus arquivos"
+                label += f"    ·    {parent}"
             iid = tree.insert(
-                "", "end", values=(("📁  " if entry["is_dir"] else "📄  ") + entry["name"],
+                "", "end", values=(("📁  " if entry["is_dir"] else "📄  ") + label,
                                    row["state_label"], row["detail"]),
                 tags=("alternate",) if len(rows) % 2 else ())
             rows[iid] = {**entry, **row}
@@ -466,7 +473,7 @@ def run_gui(args) -> int:
         if entry is None:
             return
         pinned = entry["state"] == "pinned"
-        title, text = vm.confirm_pin(entry["name"], pinned)
+        title, text = vm.confirm_pin(entry["path"], pinned)
         if not messagebox.askyesno(title, text):
             return
         if pinned:
@@ -482,7 +489,7 @@ def run_gui(args) -> int:
         entry = selected()
         if entry is None:
             return
-        title, text = vm.confirm_release_space(entry["name"])
+        title, text = vm.confirm_release_space(entry["path"])
         if not messagebox.askyesno(title, text):
             return
 
@@ -494,7 +501,7 @@ def run_gui(args) -> int:
         entry = selected()
         if entry is None:
             return
-        title, text = vm.confirm_delete(entry["name"])
+        title, text = vm.confirm_delete(entry["path"])
         if not messagebox.askyesno(title, text, icon="warning"):
             set_status("Nada foi apagado.")
             return
@@ -692,6 +699,14 @@ def run_gui(args) -> int:
     root.bind("<Control-d>", lambda _e: do_download())
     root.bind("<Control-p>", lambda _e: do_pin())
     root.bind("<Control-e>", lambda _e: do_release())
+    def backspace(event):
+        if event.widget == search_entry:
+            return
+        if not busy[0]:
+            do_back()
+        return "break"
+
+    root.bind("<BackSpace>", backspace)
     root.bind("<Alt-Up>", lambda _e: do_back())
     root.bind("<F1>", lambda _e: show_shortcuts())
     root.bind("<Control-plus>", lambda _e: change_font(1))

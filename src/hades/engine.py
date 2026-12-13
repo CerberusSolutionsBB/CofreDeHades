@@ -382,67 +382,56 @@ class Engine:
         self._save()
         return evicted
 
-    def list_entries(self, folder: str = "") -> list[dict]:
-        """Conteúdo imediato de uma pasta do cofre, sem baixar nada."""
+    def list_entries(self, folder: str = "", *, recursive: bool = False) -> list[dict]:
+        """Lista uma pasta ou toda a sua árvore sem baixar conteúdo."""
         folder = folder.strip("/")
         prefix = folder + "/" if folder else ""
         dirs: dict[str, dict] = {}
         files: list[dict] = []
-        for path, record in self.state.get("files", {}).items():
-            if record.get("deleted") or not path.startswith(prefix):
-                continue
+
+        def add_parents(relative: str, size: int | None = None) -> None:
+            parts = relative.split("/")
+            if size is not None:
+                parts.pop()
+            parent = folder
+            for name in parts:
+                parent = f"{parent}/{name}" if parent else name
+                entry = dirs.setdefault(parent, {
+                    "name": name, "path": parent, "is_dir": True,
+                    "size": 0, "count": 0, "state": "dir",
+                })
+                if size is not None:
+                    entry["size"] += size
+                    entry["count"] += 1
+                if not recursive:
+                    break
+
+        def add_file(path: str, size: int, local: bool = False) -> None:
             rest = path[len(prefix):]
             if "/" in rest:
-                name = rest.split("/", 1)[0]
-                entry = dirs.setdefault(
-                    name,
-                    {"name": name, "path": prefix + name, "is_dir": True,
-                     "size": 0, "count": 0, "state": "dir"},
-                )
-                entry["size"] += int(record.get("size") or 0)
-                entry["count"] += 1
-            else:
-                files.append(
-                    {
-                        "name": rest,
-                        "path": path,
-                        "is_dir": False,
-                        "size": int(record.get("size") or 0),
-                        "state": self.derived_state(path),
-                    }
-                )
-        # Pastas vazias registradas no cofre também aparecem.
-        for dir_path in self.state.get("dirs", []):
-            if not dir_path.startswith(prefix):
-                continue
-            rest = dir_path[len(prefix):]
-            if not rest:
-                continue
-            name = rest.split("/", 1)[0]
-            dirs.setdefault(
-                name,
-                {"name": name, "path": prefix + name, "is_dir": True,
-                 "size": 0, "count": 0, "state": "dir"},
-            )
-        # Arquivos locais ainda não enviados também aparecem.
+                add_parents(rest, size)
+                if not recursive:
+                    return
+            files.append({
+                "name": rest.rsplit("/", 1)[-1], "path": path,
+                "is_dir": False, "size": size,
+                "state": "dirty" if local else self.derived_state(path),
+            })
+
+        records = self.state.get("files", {})
+        for path, record in records.items():
+            if not record.get("deleted") and path.startswith(prefix):
+                add_file(path, int(record.get("size") or 0))
+        for path in self.state.get("dirs", []):
+            if path.startswith(prefix) and path != prefix:
+                add_parents(path[len(prefix):])
         for path, entry in self.state.get("local", {}).items():
-            if path in self.state.get("files", {}):
-                continue
-            if not path.startswith(prefix) or "/" in path[len(prefix):]:
-                continue
-            if entry.get("presence") == "cached":
-                files.append(
-                    {
-                        "name": path[len(prefix):],
-                        "path": path,
-                        "is_dir": False,
-                        "size": int(entry.get("cached_size") or 0),
-                        "state": "dirty",
-                    }
-                )
-        return sorted(dirs.values(), key=lambda e: e["name"].lower()) + sorted(
-            files, key=lambda e: e["name"].lower()
-        )
+            if (path not in records and path.startswith(prefix)
+                    and entry.get("presence") == "cached"):
+                add_file(path, int(entry.get("cached_size") or 0), local=True)
+        return sorted([*dirs.values(), *files], key=lambda e: (
+            not e["is_dir"], e["name"].casefold(), e["path"]
+        ))
 
     # ---------- operações diretas (GUI / pasta montada) ----------
 

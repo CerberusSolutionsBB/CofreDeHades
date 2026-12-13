@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.4.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.4.1 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -112,6 +112,10 @@ para ajustar a fonte e o tema. A lista mostra nome, disponibilidade e tamanho.
 Clique duas vezes ou pressione Enter para abrir. O painel lateral reúne as
 ações do item selecionado e mostra o uso do cache local.
 
+A busca procura nomes em todo o cofre, inclusive em subpastas e entre arquivos
+que estão só na nuvem. Digite parte do nome, com ou sem acentos, ou um trecho
+do caminho como `Fotos/Viagem`. Clique em **Limpar** para voltar à pasta atual.
+
 Para mover um arquivo dentro do cofre, arraste-o sobre uma pasta ou sobre
 **Voltar** para subir um nível. O cofre reutiliza o conteúdo já enviado.
 Pressione Esc durante o arraste para cancelar.
@@ -134,7 +138,7 @@ Pressione Esc durante o arraste para cancelar.
 | Ctrl+D | Baixar para este computador |
 | Ctrl+P | Fixar ou desafixar |
 | Ctrl+E | Liberar espaço (sem apagar do cofre) |
-| Alt+↑ | Voltar para a pasta anterior |
+| Backspace ou Alt+↑ | Subir uma pasta. Na busca, Backspace apaga texto. |
 | Ctrl++ / Ctrl+- | Aumentar / diminuir a letra |
 | F1 | Mostrar os atalhos |
 | Tab / Shift+Tab | Mover o foco entre os controles |

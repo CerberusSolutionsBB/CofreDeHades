@@ -293,3 +293,20 @@ def test_failed_unlock_releases_worker(monkeypatch):
     assert isinstance(worker.error, gui.IncorrectVaultPassword)
     assert worker.password is None
     assert worker.loop.is_closed()
+
+
+def test_global_search_includes_all_depths_and_cloud_files(tmp_path):
+    paths = ["A/2025/Relatório.pdf", "B/Relatório.pdf", "Relatório.pdf"]
+    _, _, _, _, engine, local = seed(tmp_path, {p: b"x" for p in paths})
+    run(engine.mkdir("C/Vazia"))
+    engine.state["local"]["D/relatorio.txt"] = {"presence": "cached"}
+    engine.state["files"]["removido/relatorio.doc"] = {"deleted": True}
+    entries = engine.list_entries(recursive=True)
+    hits = vm.filter_entries(entries, "RELATORIO.PDF")
+    assert sorted(e["path"] for e in hits) == sorted(paths)
+    assert all(e["state"] == "cloud" for e in hits)
+    assert not any((local / path).exists() for path in paths)
+    assert len(vm.filter_entries(entries, "relatorio")) == 4
+    assert vm.filter_entries(entries, "2025/relat")[0]["path"] == paths[0]
+    assert vm.filter_entries(entries, "vazia")[0]["path"] == "C/Vazia"
+    assert [e["name"] for e in engine.list_entries("A")] == ["2025"]
