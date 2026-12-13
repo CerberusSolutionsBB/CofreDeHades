@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.7.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.8.0 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -6,7 +6,7 @@ nomes de arquivo, caminhos, estrutura de pastas e o registro de mudanças.
 Quem abrir o grupo no Telegram só vê arquivos com nome aleatório e texto
 ilegível.
 
-Na v0.7 você usa do jeito que preferir:
+Na v0.8 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
@@ -136,6 +136,25 @@ criar uma pasta e atualizar a lista.
 Para mover um arquivo dentro do cofre, arraste-o sobre uma pasta ou sobre
 **Voltar** para subir um nível. O cofre reutiliza o conteúdo já enviado.
 Pressione Esc durante o arraste para cancelar.
+
+### Segundo plano e encerramento
+
+Depois de desbloquear, a interface verifica alterações a cada minuto quando
+não há outra operação em curso. No Mac, use o menu **Hades** na barra superior
+ou **Sessão** na janela.
+
+- **Manter em segundo plano** ou botão vermelho da janela (⌘W) oculta a
+  interface e mantém o cofre desbloqueado. Para voltar, use **Hades → Abrir
+  Cofre de Hades**. Sem o menu nativo, a janela fica minimizada.
+- **Encerrar o Cofre** (⌘Q no Mac) para o aplicativo após a operação em curso.
+  No próximo uso, a senha do cofre será solicitada e o login será preservado.
+- **Sair do Telegram e encerrar** pede confirmação e desconecta esta instalação.
+  Execute `hades` no Terminal para entrar de novo pelo QR Code. As cópias
+  locais permanecem no computador.
+- **Sincronizar agora** antecipa a próxima verificação.
+
+A sincronização exige que o programa continue em execução. O aplicativo
+não inicia automaticamente após reiniciar o computador.
 
 ### Acessibilidade e atalhos
 

@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.7.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.8.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -27,8 +27,10 @@ from pathlib import Path
 
 from . import __version__, viewmodel as vm
 from .imports import import_files
+from .background import SYNC_INTERVAL_MS, sign_out, synchronize
+from datetime import datetime
 from .cli import (IncorrectVaultPassword, log, open_engine,
-                  open_with_default_app, record_status)
+                  open_with_default_app)
 
 
 def tkinter_missing_message() -> str:
@@ -83,7 +85,12 @@ class EngineThread:
         finally:
             self.password = None
             self._ready.set()
-        self.loop.run_forever()
+        try:
+            self.loop.run_forever()
+        finally:
+            self.loop.run_until_complete(self.loop.shutdown_asyncgens())
+            self.loop.run_until_complete(self.loop.shutdown_default_executor())
+            self.loop.close()
 
     def start(self) -> None:
         self._thread.start()
@@ -109,9 +116,10 @@ class EngineThread:
                     self._context.__aexit__(None, None, None), self.loop
                 )
                 future.result(timeout=15)
-            except Exception:
-                pass
+            except Exception as exc:
+                log(f"Falha ao desconectar: {exc}")
         self.loop.call_soon_threadsafe(self.loop.stop)
+        self._thread.join(timeout=5)
 
 
 def run_gui(args) -> int:
@@ -282,6 +290,12 @@ def run_gui(args) -> int:
     footer = ttk.Frame(root, padding=(20, 10))
     footer.pack(side="bottom", fill="x")
     progress = ttk.Progressbar(footer, mode="indeterminate", length=90)
+    session_button = ttk.Menubutton(footer, text="Sessão")
+    session_button.pack(side="right", padx=(10, 0))
+    session_menu = tk.Menu(session_button, tearoff=False)
+    session_button.configure(menu=session_menu)
+    sync_label = tk.StringVar(value="Sincronização automática")
+    ttk.Label(footer, textvariable=sync_label, style="Muted.TLabel").pack(side="right", padx=8)
     status_label = ttk.Label(footer, textvariable=status_var, anchor="w", width=1)
     status_label.pack(fill="x", expand=True, side="left")
     main = ttk.Frame(root)
@@ -474,7 +488,27 @@ def run_gui(args) -> int:
             while True:
                 tag, ok, result = done.get_nowait()
                 set_busy(False)
+                if tag == "logout" and ok:
+                    shutdown()
+                    return
+                if tag in ("auto", "atualizar"):
+                    if ok:
+                        sync_status("Sincronizado às " + datetime.now().strftime("%H:%M"))
+                    else:
+                        sync_status("Falha na sincronização")
+                    if tag == "auto":
+                        if not ok:
+                            set_status(f"Nova tentativa em um minuto. {result}")
+                        elif any(result.values()):
+                            refresh(announce=False)
+                        else:
+                            set_status("Cofre atualizado.")
+                        if exit_pending.is_set():
+                            shutdown()
+                            return
+                        continue
                 if not ok:
+                    show_window()
                     set_status(f"Não deu certo: {result}")
                     messagebox.showerror("Não deu certo", str(result))
                 else:
@@ -502,6 +536,11 @@ def run_gui(args) -> int:
                     if tag == "abrir" and isinstance(result, Path):
                         open_with_default_app(result)
                 refresh(announce=False)
+                if exit_pending.is_set() and ok:
+                    shutdown()
+                    return
+                if not ok:
+                    exit_pending.clear()
         except queue.Empty:
             pass
         root.after(120, poll_done)
@@ -573,7 +612,7 @@ def run_gui(args) -> int:
                       f"Apagando “{entry['name']}” do cofre…")
 
     def do_refresh() -> None:
-        run_operation("atualizar", engine.sync_once(), "Atualizando…")
+        run_operation("atualizar", synchronize(worker), "Atualizando…")
 
     def do_back() -> None:
         if search_var.get().strip():
@@ -903,15 +942,106 @@ def run_gui(args) -> int:
     root.bind("<Control-minus>", lambda _e: change_font(-1))
     search_var.trace_add("write", lambda *_a: refresh(announce=False))
 
-    def on_close() -> None:
-        try:
-            record_status(engine, worker.cfg, worker.sync_dir, {})
-        except Exception:
-            pass
+    native = None
+    exit_pending = threading.Event()
+    closing = False
+
+    def sync_status(text):
+        sync_label.set(text)
+        if native:
+            native.update(text)
+
+    def show_window():
+        if closing:
+            return
+        root.deiconify()
+        if native:
+            native.activate()
+        root.lift()
+        focus_files()
+
+    def hide_window():
+        if native:
+            root.withdraw()
+        else:
+            root.iconify()
+
+    def shutdown():
+        nonlocal closing
+        if closing:
+            return
+        closing = True
+        if native:
+            native.close()
         worker.close()
         root.destroy()
 
-    root.protocol("WM_DELETE_WINDOW", on_close)
+    def request_exit():
+        if busy[0]:
+            exit_pending.set()
+            sync_status("Encerrando após a operação…")
+            return
+        shutdown()
+
+    def request_logout():
+        show_window()
+        if busy[0]:
+            set_status("Aguarde a operação terminar para sair da conta.")
+            return
+        set_busy(True, "Aguardando confirmação…")
+        confirmed = messagebox.askyesno(
+            "Sair do Telegram e encerrar?",
+            "A sessão do Telegram neste computador será encerrada. "
+            "Arquivos do cofre e cópias locais serão mantidos. "
+            "Para entrar novamente, execute hades no Terminal e leia o QR Code.",
+            default="no", parent=root,
+        )
+        set_busy(False)
+        if confirmed:
+            run_operation("logout", sign_out(worker), "Saindo do Telegram…")
+
+        else:
+            set_status("Saída cancelada.")
+            if exit_pending.is_set():
+                shutdown()
+
+    def periodic_sync():
+        if closing:
+            return
+        if not busy[0] and not exit_pending.is_set():
+            run_operation("auto", synchronize(worker), "Sincronizando…")
+        root.after(SYNC_INTERVAL_MS, periodic_sync)
+
+    commands = [
+        ("Abrir Cofre de Hades", show_window),
+        ("Manter em segundo plano", hide_window),
+        ("Sincronizar agora", do_refresh),
+        ("", None),
+        ("Encerrar o Cofre", request_exit),
+        ("Sair do Telegram e encerrar…", request_logout),
+    ]
+    for label, command in commands[1:]:
+        if command is None:
+            session_menu.add_separator()
+        else:
+            session_menu.add_command(label=label, command=command)
+
+    if platform.system() == "Darwin":
+        try:
+            from .mac_status import StatusMenu
+            native = StatusMenu([
+                (label, (lambda fn=fn: root.after_idle(fn)) if fn else None)
+                for label, fn in commands
+            ])
+        except Exception as exc:
+            log(f"Menu do Mac indisponível. A janela será minimizada. {exc}")
+        root.createcommand("::tk::mac::ReopenApplication", show_window)
+        root.createcommand("::tk::mac::Quit", lambda: root.after_idle(request_exit))
+        root.bind("<Command-w>", lambda _: hide_window())
+        root.bind("<Command-q>", lambda _: root.after_idle(request_exit))
+
+    root.protocol("WM_DELETE_WINDOW", hide_window)
+    root.after(SYNC_INTERVAL_MS, periodic_sync)
     apply_appearance()
     refresh()
     set_status("Arraste arquivos ou pastas para o cofre ou use o botão direito para ver opções.")
