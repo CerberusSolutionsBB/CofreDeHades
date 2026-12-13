@@ -1,0 +1,972 @@
+"""Motor de sincronização do Cofre de Hades.
+
+Modelo sob demanda (desenho, seção 17): o índice conhece todos os
+arquivos do cofre, mas o conteúdo só ocupa disco quando pedido
+(`get`/`open`/`pin`/navegador) ou criado/alterado localmente. Um cache
+local com limite (padrão 10 GiB) guarda os arquivos materializados;
+quando passa do limite, os limpos e não fixados menos usados são
+despejados (LRU) e voltam a ser "só na nuvem" — despejo interno nunca
+apaga do Telegram nem gera tombstone. Apagar manualmente um arquivo em
+cache da pasta continua significando apagar do cofre.
+
+Estados locais por arquivo (só neste computador, nunca publicados):
+- só na nuvem: visível no índice, sem ocupar a pasta;
+- em cache: materializado em ~/CofreDeHades, pode ser despejado;
+- fixado: materializado e protegido do despejo automático;
+- sujo: alterado localmente, ainda não enviado (nunca despejado).
+
+Política de mudança remota: arquivo só na nuvem só atualiza o metadado;
+arquivo fixado baixa a nova versão; arquivo em cache limpo tem a cópia
+velha despejada (nunca fica fingindo ser atual) e baixa a nova no
+próximo clique. Conflito com alteração local guarda as duas versões.
+
+O motor fala com o Telegram só através do protocolo `Gateway`, então os
+testes usam um gateway falso em memória, sem rede e sem conta real.
+"""
+
+from __future__ import annotations
+
+import copy
+import os
+import shutil
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Protocol
+
+from . import crypto, envelope, scanner
+from .config import DEFAULT_CACHE_LIMIT, DEFAULT_PART_SIZE, format_size
+from .scanner import LocalFile
+
+
+@dataclass
+class SysMessage:
+    id: int
+    text: str | None = None
+    caption: str | None = None
+    has_file: bool = False
+
+
+class Gateway(Protocol):
+    async def list_system_messages(self, min_id: int = 0) -> list[SysMessage]:
+        ...
+
+    async def publish_system_text(self, text: str) -> int:
+        ...
+
+    async def publish_system_file(self, path: Path, caption: str) -> int:
+        ...
+
+    async def download_file(self, message_id: int, dest: Path) -> None:
+        ...
+
+    async def create_topic(self, title: str) -> int:
+        ...
+
+    async def upload_blob(self, topic_id: int, path: Path, caption: str) -> int:
+        ...
+
+
+def root_of(path: str) -> str:
+    return path.split("/", 1)[0] if "/" in path else ""
+
+
+class Engine:
+    def __init__(
+        self,
+        gateway: Gateway,
+        sync_dir: Path,
+        state: dict,
+        master_key: bytes,
+        device_id: str,
+        part_size: int = DEFAULT_PART_SIZE,
+        chunk_size: int = crypto.DEFAULT_CHUNK_SIZE,
+        cache_limit: int = DEFAULT_CACHE_LIMIT,
+        tmp_dir: Path | None = None,
+        log: Callable[[str], None] = lambda msg: None,
+        save_state: Callable[[dict], None] | None = None,
+    ) -> None:
+        self.gateway = gateway
+        self.sync_dir = sync_dir
+        self.state = state
+        self.master_key = master_key
+        self.device_id = device_id
+        self.part_size = part_size
+        self.chunk_size = chunk_size
+        self.cache_limit = cache_limit
+        self.tmp_dir = tmp_dir or Path(tempfile.gettempdir()) / "hades-tmp"
+        self.tmp_dir.mkdir(parents=True, exist_ok=True)
+        self.log = log
+        self.save_state = save_state or (lambda state: None)
+        self._migrate_local_state()
+
+    # ---------- estado local / migração ----------
+
+    def _migrate_local_state(self) -> None:
+        """Migração suave do índice v0.1: presente = em cache; ausente =
+        só na nuvem. Índices v0.2 já trazem o estado local."""
+        self.state.setdefault("files", {})
+        self.state.setdefault("blobs", {})
+        self.state.setdefault("topics", {})
+        if "local" not in self.state:
+            local: dict[str, dict] = {}
+            for path, record in self.state["files"].items():
+                present = (self.sync_dir / path).is_file()
+                if record.get("deleted"):
+                    presence = "cloud"
+                else:
+                    presence = "cached" if present else "cloud"
+                local[path] = {
+                    "presence": presence,
+                    "pinned": False,
+                    "dirty": False,
+                    "last_access": float(record.get("mtime") or 0),
+                    "cached_size": int(record.get("size") or 0)
+                    if presence == "cached"
+                    else 0,
+                    "cached_hash": record.get("content_hash")
+                    if presence == "cached"
+                    else None,
+                }
+            self.state["local"] = local
+        self.state["v"] = 2
+
+    def _local_entry(self, path: str) -> dict:
+        return self.state.setdefault("local", {}).setdefault(
+            path,
+            {
+                "presence": "cloud",
+                "pinned": False,
+                "dirty": False,
+                "last_access": 0.0,
+                "cached_size": 0,
+                "cached_hash": None,
+            },
+        )
+
+    def _set_cached(
+        self,
+        path: str,
+        size: int,
+        content_hash: str | None,
+        touch: bool = True,
+    ) -> dict:
+        entry = self._local_entry(path)
+        entry["presence"] = "cached"
+        entry["dirty"] = False
+        entry["cached_size"] = int(size)
+        entry["cached_hash"] = content_hash
+        if touch:
+            entry["last_access"] = time.time()
+        return entry
+
+    def _set_cloud(self, path: str, keep_pinned: bool = False) -> dict:
+        entry = self._local_entry(path)
+        entry["presence"] = "cloud"
+        entry["dirty"] = False
+        entry["cached_size"] = 0
+        entry["cached_hash"] = None
+        if not keep_pinned:
+            entry["pinned"] = False
+        return entry
+
+    def derived_state(self, path: str) -> str:
+        """'cloud' | 'cached' | 'pinned' | 'dirty' | 'deleted'."""
+        record = self.state.get("files", {}).get(path)
+        if record is not None and record.get("deleted"):
+            return "deleted"
+        entry = self.state.get("local", {}).get(path, {})
+        present = (self.sync_dir / path).is_file()
+        if entry.get("dirty") and present:
+            return "dirty"
+        if present and entry.get("presence") == "cached":
+            return "pinned" if entry.get("pinned") else "cached"
+        if present and record is None:
+            return "dirty"  # arquivo local ainda não enviado
+        return "cloud"
+
+    # ---------- cache ----------
+
+    def cache_usage(self) -> int:
+        total = 0
+        for path, entry in self.state.get("local", {}).items():
+            if entry.get("presence") == "cached" and (
+                self.sync_dir / path
+            ).is_file():
+                total += int(entry.get("cached_size") or 0)
+        return total
+
+    def cache_info(self) -> dict:
+        counts = {"cloud": 0, "cached": 0, "pinned": 0, "dirty": 0}
+        pinned_bytes = 0
+        for path, record in self.state.get("files", {}).items():
+            if record.get("deleted"):
+                continue
+            state = self.derived_state(path)
+            if state in counts:
+                counts[state] += 1
+            if state == "pinned":
+                pinned_bytes += int(
+                    self.state["local"][path].get("cached_size") or 0
+                )
+        return {
+            "limit": self.cache_limit,
+            "usage": self.cache_usage(),
+            "pinned_bytes": pinned_bytes,
+            "counts": counts,
+        }
+
+    def enforce_cache_limit(
+        self, exclude: set[str] | None = None
+    ) -> list[str]:
+        """Despeja (LRU) arquivos limpos e não fixados até caber no limite.
+
+        Nunca despeja fixado, sujo, em uso (exclude) ou arquivo maior que
+        o próprio limite — esse fica como exceção até despejo manual,
+        com aviso. Despejo é só local: nada é apagado do Telegram.
+        """
+        exclude = exclude or set()
+        evicted: list[str] = []
+        while self.cache_usage() > self.cache_limit:
+            candidates = []
+            for path, entry in self.state.get("local", {}).items():
+                if path in exclude:
+                    continue
+                if entry.get("presence") != "cached":
+                    continue
+                if entry.get("pinned") or entry.get("dirty"):
+                    continue
+                size = int(entry.get("cached_size") or 0)
+                if size > self.cache_limit:
+                    continue  # exceção: maior que o cache inteiro
+                record = self.state.get("files", {}).get(path)
+                if record is None or record.get("deleted"):
+                    continue
+                if entry.get("cached_hash") != record.get("content_hash"):
+                    continue  # cópia não confere com o cofre: não despejar
+                if not (self.sync_dir / path).is_file():
+                    continue
+                candidates.append((float(entry.get("last_access") or 0), path))
+            if not candidates:
+                break
+            candidates.sort()
+            path = candidates[0][1]
+            self._evict_local(path)
+            evicted.append(path)
+            self.log(f"cache: despejado (só na nuvem agora): {path}")
+        usage = self.cache_usage()
+        if usage > self.cache_limit:
+            self.log(
+                f"aviso: cache com {format_size(usage)}, acima do limite de "
+                f"{format_size(self.cache_limit)} — o excedente é de "
+                "arquivos fixados, sujos ou maiores que o limite, que não "
+                "são despejados automaticamente. Use `hades evict` para "
+                "liberar manualmente."
+            )
+        if evicted:
+            self._save()
+        return evicted
+
+    def _evict_local(self, path: str) -> None:
+        # Marca como só-na-nuvem e salva ANTES de apagar o arquivo local,
+        # para o vigia/sincronização nunca interpretar como exclusão.
+        self._set_cloud(path)
+        self._save()
+        target = self.sync_dir / path
+        try:
+            target.unlink()
+        except FileNotFoundError:
+            pass
+
+    def _paths_under(self, path: str) -> list[str]:
+        path = path.strip("/")
+        records = self.state.get("files", {})
+        if path in records and not records[path].get("deleted"):
+            return [path]
+        prefix = path + "/" if path else ""
+        return sorted(
+            p
+            for p, r in records.items()
+            if p.startswith(prefix) and not r.get("deleted")
+        )
+
+    async def materialize(self, path: str) -> Path:
+        """Baixa o arquivo para o cache (se preciso) e devolve o caminho."""
+        record = self.state.get("files", {}).get(path)
+        if record is None or record.get("deleted"):
+            raise crypto.VaultError(f"arquivo não está no cofre: {path}")
+        target = self.sync_dir / path
+        entry = self._local_entry(path)
+        if target.is_file():
+            digest = crypto.sha256_file(target)
+            if digest == record.get("content_hash"):
+                self._set_cached(path, target.stat().st_size, digest)
+                self._save()
+                return target
+            entry["dirty"] = True
+            self._save()
+            raise crypto.VaultError(
+                f"{path} tem alterações locais ainda não enviadas; "
+                "rode `hades` para sincronizar antes de baixar por cima"
+            )
+        await self._download(path, record)
+        self._set_cached(path, int(record.get("size") or 0),
+                         record.get("content_hash"))
+        self._save()
+        if int(record.get("size") or 0) > self.cache_limit:
+            self.log(
+                f"aviso: {path} ({format_size(int(record.get('size') or 0))}) "
+                f"é maior que o limite do cache "
+                f"({format_size(self.cache_limit)}); ele fica local como "
+                "exceção até você despejar com `hades evict`."
+            )
+        self.enforce_cache_limit(exclude={path})
+        return target
+
+    async def pin(self, path: str) -> list[str]:
+        paths = self._paths_under(path)
+        if not paths:
+            raise crypto.VaultError(f"nada no cofre em: {path}")
+        for item in paths:
+            self._local_entry(item)["pinned"] = True
+            self._save()
+            await self.materialize(item)
+            self._local_entry(item)["pinned"] = True
+            self._save()
+            self.log(f"fixado (sempre neste computador): {item}")
+        self.enforce_cache_limit()
+        return paths
+
+    def unpin(self, path: str) -> list[str]:
+        paths = self._paths_under(path)
+        if not paths:
+            raise crypto.VaultError(f"nada no cofre em: {path}")
+        for item in paths:
+            self._local_entry(item)["pinned"] = False
+            self.log(f"desafixado: {item}")
+        self._save()
+        self.enforce_cache_limit()
+        return paths
+
+    def evict(self, path: str) -> list[str]:
+        """Libera espaço local sem apagar do cofre (despejo manual)."""
+        paths = self._paths_under(path)
+        if not paths:
+            raise crypto.VaultError(f"nada no cofre em: {path}")
+        evicted = []
+        for item in paths:
+            record = self.state["files"][item]
+            target = self.sync_dir / item
+            if not target.is_file():
+                self._set_cloud(item)
+                continue
+            digest = crypto.sha256_file(target)
+            if digest != record.get("content_hash"):
+                raise crypto.VaultError(
+                    f"{item} tem alterações locais ainda não enviadas; "
+                    "sincronize antes de despejar para não perder nada"
+                )
+            was_pinned = bool(self._local_entry(item).get("pinned"))
+            self._evict_local(item)
+            evicted.append(item)
+            self.log(
+                f"despejado do cache (continua no cofre): {item}"
+                + ("; também desafixado" if was_pinned else "")
+            )
+        self._save()
+        return evicted
+
+    def list_entries(self, folder: str = "") -> list[dict]:
+        """Conteúdo imediato de uma pasta do cofre, sem baixar nada."""
+        folder = folder.strip("/")
+        prefix = folder + "/" if folder else ""
+        dirs: dict[str, dict] = {}
+        files: list[dict] = []
+        for path, record in self.state.get("files", {}).items():
+            if record.get("deleted") or not path.startswith(prefix):
+                continue
+            rest = path[len(prefix):]
+            if "/" in rest:
+                name = rest.split("/", 1)[0]
+                entry = dirs.setdefault(
+                    name,
+                    {"name": name, "path": prefix + name, "is_dir": True,
+                     "size": 0, "count": 0, "state": "dir"},
+                )
+                entry["size"] += int(record.get("size") or 0)
+                entry["count"] += 1
+            else:
+                files.append(
+                    {
+                        "name": rest,
+                        "path": path,
+                        "is_dir": False,
+                        "size": int(record.get("size") or 0),
+                        "state": self.derived_state(path),
+                    }
+                )
+        # Arquivos locais ainda não enviados também aparecem.
+        for path, entry in self.state.get("local", {}).items():
+            if path in self.state.get("files", {}):
+                continue
+            if not path.startswith(prefix) or "/" in path[len(prefix):]:
+                continue
+            if entry.get("presence") == "cached":
+                files.append(
+                    {
+                        "name": path[len(prefix):],
+                        "path": path,
+                        "is_dir": False,
+                        "size": int(entry.get("cached_size") or 0),
+                        "state": "dirty",
+                    }
+                )
+        return sorted(dirs.values(), key=lambda e: e["name"].lower()) + sorted(
+            files, key=lambda e: e["name"].lower()
+        )
+
+    # ---------- utilidades ----------
+
+    def _save(self) -> None:
+        self.save_state(self.state)
+
+    def _tmp(self, suffix: str = ".bin") -> Path:
+        return self.tmp_dir / f"{uuid.uuid4().hex}{suffix}"
+
+    async def _ensure_topic(self, root: str) -> int:
+        topics = self.state.setdefault("topics", {})
+        if root in topics:
+            return int(topics[root])
+        title = f"cofre-{uuid.uuid4().hex[:6]}"
+        topic_id = await self.gateway.create_topic(title)
+        topics[root] = topic_id
+        self._save()
+        return topic_id
+
+    async def _publish_event(self, event: dict) -> int:
+        text = envelope.encode_event(self.master_key, event)
+        if len(text) <= envelope.MAX_EVENT_TEXT:
+            msg_id = await self.gateway.publish_system_text(text)
+        else:
+            tmp = self._tmp()
+            try:
+                tmp.write_text(text, encoding="utf-8")
+                msg_id = await self.gateway.publish_system_file(
+                    tmp, f"{envelope.PREFIX} EVENT-FILE"
+                )
+            finally:
+                tmp.unlink(missing_ok=True)
+        self.state["last_event_id"] = max(
+            int(self.state.get("last_event_id", 0)), msg_id
+        )
+        return msg_id
+
+    async def _parse_event(self, msg: SysMessage) -> dict | None:
+        if msg.text and msg.text.startswith(f"{envelope.PREFIX} EVENT\n"):
+            return envelope.decode_event(self.master_key, msg.text)
+        if msg.caption == f"{envelope.PREFIX} EVENT-FILE" and msg.has_file:
+            tmp = self._tmp()
+            try:
+                await self.gateway.download_file(msg.id, tmp)
+                return envelope.decode_event(
+                    self.master_key, tmp.read_text(encoding="utf-8")
+                )
+            finally:
+                tmp.unlink(missing_ok=True)
+        return None
+
+    @staticmethod
+    def _apply_event_to(state: dict, event: dict) -> None:
+        record = event.get("record") or {}
+        path = event.get("path") or record.get("path")
+        if not path:
+            return
+        state.setdefault("files", {})[path] = record
+        blob = event.get("blob")
+        if blob:
+            state.setdefault("blobs", {})[blob["blob_id"]] = blob
+        root = event.get("root")
+        topic_id = event.get("topic_id")
+        if root is not None and topic_id:
+            state.setdefault("topics", {}).setdefault(root, topic_id)
+
+    # ---------- reconstrução (computador novo) ----------
+
+    async def rebuild_from_remote(self) -> dict:
+        """Reconstrói o índice a partir do manifesto + eventos posteriores.
+
+        Só metadados: nenhum arquivo é baixado aqui. O que já estiver na
+        pasta local continua em cache; o resto fica só na nuvem.
+        """
+        old_local = copy.deepcopy(self.state.get("local", {}))
+        messages = await self.gateway.list_system_messages(0)
+        messages.sort(key=lambda m: m.id)
+        manifest_msg = None
+        for msg in messages:
+            if msg.caption == f"{envelope.PREFIX} MANIFEST" and msg.has_file:
+                manifest_msg = msg  # fica o mais recente
+        if manifest_msg is not None:
+            tmp = self._tmp()
+            try:
+                await self.gateway.download_file(manifest_msg.id, tmp)
+                manifest = envelope.decode_manifest(
+                    self.master_key, tmp.read_bytes()
+                )
+            finally:
+                tmp.unlink(missing_ok=True)
+            self.state["files"] = manifest.get("files", {})
+            self.state["blobs"] = manifest.get("blobs", {})
+            self.state["topics"] = manifest.get("topics", {})
+            since = int(manifest.get("last_event_id", 0))
+            self.log("índice reconstruído a partir do manifesto")
+        else:
+            since = 0
+            self.log("sem manifesto; reconstruindo a partir dos eventos")
+        for msg in messages:
+            if msg.id <= since:
+                continue
+            event = await self._parse_event(msg)
+            if event:
+                self._apply_event_to(self.state, event)
+        if messages:
+            self.state["last_event_id"] = max(m.id for m in messages)
+        # Estado local: presente na pasta = em cache; ausente = só na nuvem.
+        self.state["local"] = {}
+        for path, record in self.state.get("files", {}).items():
+            previous = old_local.get(path, {})
+            present = (self.sync_dir / path).is_file()
+            if present and not record.get("deleted"):
+                entry = self._set_cached(
+                    path,
+                    (self.sync_dir / path).stat().st_size,
+                    record.get("content_hash"),
+                    touch=False,
+                )
+                entry["pinned"] = bool(previous.get("pinned"))
+                entry["last_access"] = float(previous.get("last_access") or 0)
+            else:
+                self._set_cloud(path)
+        self.state.pop("local_known", None)
+        self._save()
+        return self.state
+
+    # ---------- envio / recebimento de um arquivo ----------
+
+    async def _upload(self, path: str, local: LocalFile, base: dict | None) -> dict:
+        entry = self._local_entry(path)
+        entry["presence"] = "cached"
+        entry["dirty"] = True
+        entry["cached_size"] = local.size
+        entry["cached_hash"] = local.content_hash
+        self._save()
+        # Deduplicação: conteúdo já conhecido não sobe de novo.
+        blob = None
+        for candidate in self.state.get("blobs", {}).values():
+            if candidate.get("content_hash") == local.content_hash:
+                blob = candidate
+                break
+        root = root_of(path)
+        topic_id = await self._ensure_topic(root)
+        if blob is None:
+            blob_id = uuid.uuid4().hex
+            file_key = os.urandom(crypto.KEY_SIZE)
+            cipher_tmp = self._tmp()
+            part_dir = Path(tempfile.mkdtemp(dir=self.tmp_dir))
+            try:
+                cipher_size = crypto.encrypt_file_stream(
+                    self.sync_dir / path,
+                    cipher_tmp,
+                    file_key,
+                    blob_id,
+                    self.chunk_size,
+                )
+                parts = crypto.split_file(
+                    cipher_tmp, self.part_size, part_dir, uuid.uuid4().hex
+                )
+                if len(parts) > 1:
+                    self.log(
+                        f"{path}: enviando em {len(parts)} partes de até "
+                        f"{format_size(self.part_size)}"
+                    )
+                part_records = []
+                for i, part in enumerate(parts):
+                    # Nome aleatório: nada do nome original vaza.
+                    upload_name = part_dir / f"{uuid.uuid4().hex}.bin"
+                    part.rename(upload_name)
+                    msg_id = await self.gateway.upload_blob(
+                        topic_id,
+                        upload_name,
+                        envelope.blob_caption(blob_id, i, len(parts)),
+                    )
+                    part_records.append(
+                        {
+                            "topic_id": topic_id,
+                            "message_id": msg_id,
+                            "size": upload_name.stat().st_size,
+                        }
+                    )
+            finally:
+                cipher_tmp.unlink(missing_ok=True)
+                shutil.rmtree(part_dir, ignore_errors=True)
+            blob = {
+                "blob_id": blob_id,
+                "content_hash": local.content_hash,
+                "plain_size": local.size,
+                "cipher_size": cipher_size,
+                "chunk_size": self.chunk_size,
+                "wrapped_key": crypto.wrap_file_key(
+                    self.master_key, file_key, blob_id
+                ),
+                "parts": part_records,
+            }
+            self.state.setdefault("blobs", {})[blob_id] = blob
+        record = {
+            "path": path,
+            "file_id": (base or {}).get("file_id") or uuid.uuid4().hex,
+            "version": uuid.uuid4().hex,
+            "parent_version": (base or {}).get("version"),
+            "blob_id": blob["blob_id"],
+            "content_hash": local.content_hash,
+            "size": local.size,
+            "mtime": local.mtime,
+            "deleted": False,
+        }
+        await self._publish_event(
+            {
+                "v": 1,
+                "op": "put",
+                "path": path,
+                "root": root,
+                "topic_id": topic_id,
+                "device": self.device_id,
+                "record": record,
+                "blob": blob,
+            }
+        )
+        self.state.setdefault("files", {})[path] = record
+        self._set_cached(path, local.size, local.content_hash)
+        self.log(f"enviado: {path}")
+        return record
+
+    async def _download(self, path: str, record: dict) -> None:
+        blob = self.state.get("blobs", {}).get(record["blob_id"])
+        if blob is None:
+            raise crypto.VaultError(f"blob desconhecido para {path}")
+        part_dir = Path(tempfile.mkdtemp(dir=self.tmp_dir))
+        cipher_tmp = self._tmp()
+        plain_tmp = self._tmp()
+        try:
+            part_paths = []
+            for i, part in enumerate(blob["parts"]):
+                dest = part_dir / f"part{i:04d}.bin"
+                await self.gateway.download_file(part["message_id"], dest)
+                part_paths.append(dest)
+            crypto.join_parts(part_paths, cipher_tmp)
+            file_key = crypto.unwrap_file_key(
+                self.master_key, blob["wrapped_key"], blob["blob_id"]
+            )
+            crypto.decrypt_file_stream(
+                cipher_tmp,
+                plain_tmp,
+                file_key,
+                blob["blob_id"],
+                int(blob.get("chunk_size", self.chunk_size)),
+            )
+            digest = crypto.sha256_file(plain_tmp)
+            if digest != record["content_hash"]:
+                raise crypto.IntegrityError(
+                    f"hash não confere após baixar {path}; arquivo não entregue"
+                )
+            dest = self.sync_dir / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(plain_tmp, dest)
+            if record.get("mtime"):
+                os.utime(dest, (record["mtime"], record["mtime"]))
+        finally:
+            cipher_tmp.unlink(missing_ok=True)
+            plain_tmp.unlink(missing_ok=True)
+            shutil.rmtree(part_dir, ignore_errors=True)
+        self._set_cached(
+            path, int(record.get("size") or 0), record.get("content_hash")
+        )
+        self.log(f"baixado: {path}")
+
+    async def _publish_delete(self, path: str, base: dict) -> dict:
+        record = {
+            **base,
+            "path": path,
+            "version": uuid.uuid4().hex,
+            "parent_version": base.get("version"),
+            "deleted": True,
+        }
+        await self._publish_event(
+            {
+                "v": 1,
+                "op": "delete",
+                "path": path,
+                "device": self.device_id,
+                "record": record,
+            }
+        )
+        self.state.setdefault("files", {})[path] = record
+        self._set_cloud(path)
+        self.log(f"apagado do cofre (tombstone): {path}")
+        return record
+
+    def _conflict_path(self, path: str) -> str:
+        stamp = datetime.now().strftime("%Y-%m-%d %Hh%M")
+        p = Path(path)
+        candidate = p.with_name(f"{p.stem} (conflito {stamp}){p.suffix}")
+        counter = 2
+        while (self.sync_dir / candidate).exists():
+            candidate = p.with_name(
+                f"{p.stem} (conflito {stamp} {counter}){p.suffix}"
+            )
+            counter += 1
+        return candidate.as_posix()
+
+    async def publish_manifest(self) -> int:
+        manifest = {
+            "v": 1,
+            "files": self.state.get("files", {}),
+            "blobs": self.state.get("blobs", {}),
+            "topics": self.state.get("topics", {}),
+            "last_event_id": int(self.state.get("last_event_id", 0)),
+            "device": self.device_id,
+        }
+        tmp = self._tmp()
+        try:
+            tmp.write_bytes(envelope.encode_manifest(self.master_key, manifest))
+            msg_id = await self.gateway.publish_system_file(
+                tmp, f"{envelope.PREFIX} MANIFEST"
+            )
+        finally:
+            tmp.unlink(missing_ok=True)
+        self.state["last_event_id"] = max(
+            int(self.state.get("last_event_id", 0)), msg_id
+        )
+        self._save()
+        return msg_id
+
+    # ---------- sincronização ----------
+
+    async def sync_once(self, publish_manifest: bool = True) -> dict:
+        stats = {
+            "uploaded": 0,
+            "downloaded": 0,
+            "deleted": 0,
+            "conflicts": 0,
+            "remote_events": 0,
+            "evicted": 0,
+        }
+        self.sync_dir.mkdir(parents=True, exist_ok=True)
+        last_id = int(self.state.get("last_event_id", 0))
+        messages = await self.gateway.list_system_messages(last_id)
+        messages = [m for m in messages if m.id > last_id]
+        messages.sort(key=lambda m: m.id)
+
+        remote_state = {
+            "files": copy.deepcopy(self.state.get("files", {})),
+            "blobs": copy.deepcopy(self.state.get("blobs", {})),
+            "topics": copy.deepcopy(self.state.get("topics", {})),
+        }
+        remote_changed: set[str] = set()
+        max_seen = last_id
+        for msg in messages:
+            max_seen = max(max_seen, msg.id)
+            event = await self._parse_event(msg)
+            if not event:
+                continue
+            stats["remote_events"] += 1
+            path = event.get("path")
+            base = self.state.get("files", {}).get(path)
+            own_already_applied = (
+                event.get("device") == self.device_id
+                and base is not None
+                and base.get("version") == (event.get("record") or {}).get("version")
+            )
+            self._apply_event_to(remote_state, event)
+            if path and not own_already_applied:
+                remote_changed.add(path)
+        # Blobs/tópicos remotos passam a ser conhecidos localmente.
+        self.state["blobs"] = remote_state["blobs"]
+        for root, topic_id in remote_state["topics"].items():
+            self.state.setdefault("topics", {}).setdefault(root, topic_id)
+
+        local = scanner.scan(self.sync_dir, log=self.log)
+        base_files: dict = self.state.get("files", {})
+        paths = set(base_files) | set(local) | set(remote_state["files"])
+
+        for path in sorted(paths):
+            base = base_files.get(path)
+            remote = remote_state["files"].get(path)
+            local_file = local.get(path)
+            local_hash = local_file.content_hash if local_file else None
+            entry = self._local_entry(path)
+            presence = entry.get("presence", "cloud")
+            manual_deleted = (
+                local_file is None
+                and presence == "cached"
+                and base is not None
+                and not base.get("deleted")
+            )
+            dirty_present = local_file is not None and (
+                base is None
+                or base.get("deleted")
+                or local_hash != base.get("content_hash")
+            )
+            local_changed = manual_deleted or dirty_present
+            is_remote_changed = path in remote_changed
+
+            if is_remote_changed and local_changed:
+                remote_hash = (
+                    None
+                    if (remote is None or remote.get("deleted"))
+                    else remote.get("content_hash")
+                )
+                if local_hash == remote_hash:
+                    # Mudou dos dois lados para o mesmo conteúdo (ou ambos
+                    # apagaram): adota a versão remota.
+                    if remote is not None:
+                        base_files[path] = remote
+                    if local_file is not None:
+                        self._set_cached(path, local_file.size, local_hash)
+                    else:
+                        self._set_cloud(path)
+                    continue
+                if remote_hash is None and local_file is not None:
+                    # Apagado remotamente, editado aqui: a edição vence.
+                    self.log(f"conflito apagar×editar em {path}: mantendo a edição")
+                    await self._upload(path, local_file, base)
+                    stats["uploaded"] += 1
+                    stats["conflicts"] += 1
+                    continue
+                if local_file is None and remote is not None:
+                    # Apagado aqui, editado remotamente: a edição vence,
+                    # mas sem baixar — volta como só na nuvem.
+                    self.log(
+                        f"conflito apagar×editar em {path}: edição remota "
+                        "mantida como só na nuvem"
+                    )
+                    base_files[path] = remote
+                    self._set_cloud(path)
+                    stats["conflicts"] += 1
+                    continue
+                # Editado dos dois lados com conteúdo diferente: guarda os dois.
+                conflict = self._conflict_path(path)
+                (self.sync_dir / conflict).parent.mkdir(
+                    parents=True, exist_ok=True
+                )
+                os.replace(self.sync_dir / path, self.sync_dir / conflict)
+                self.log(
+                    f"conflito em {path}: versão local guardada como {conflict}"
+                )
+                await self._download(path, remote)
+                base_files[path] = remote
+                stats["downloaded"] += 1
+                conflict_local = LocalFile(
+                    path=conflict,
+                    size=(self.sync_dir / conflict).stat().st_size,
+                    mtime=(self.sync_dir / conflict).stat().st_mtime,
+                    content_hash=crypto.sha256_file(self.sync_dir / conflict),
+                )
+                await self._upload(conflict, conflict_local, None)
+                stats["uploaded"] += 1
+                stats["conflicts"] += 1
+                continue
+
+            if is_remote_changed:
+                if remote is None:
+                    continue
+                if remote.get("deleted"):
+                    target = self.sync_dir / path
+                    if target.exists():
+                        target.unlink()
+                    base_files[path] = remote
+                    self._set_cloud(path)
+                    stats["deleted"] += 1
+                    self.log(f"apagado remotamente: {path}")
+                elif local_file is not None and local_hash == remote.get(
+                    "content_hash"
+                ):
+                    base_files[path] = remote
+                    self._set_cached(path, local_file.size, local_hash,
+                                     touch=False)
+                elif local_file is not None and entry.get("pinned"):
+                    # Fixado: baixa a nova versão para continuar sempre local.
+                    await self._download(path, remote)
+                    base_files[path] = remote
+                    self._local_entry(path)["pinned"] = True
+                    stats["downloaded"] += 1
+                elif local_file is not None:
+                    # Em cache limpo: despeja a cópia velha em vez de baixar
+                    # a nova; ela baixa no próximo clique.
+                    self._evict_local(path)
+                    base_files[path] = remote
+                    stats["evicted"] += 1
+                    self.log(
+                        f"atualizado remotamente; cópia local antiga "
+                        f"despejada, baixe com `hades get {path}`"
+                    )
+                elif entry.get("pinned"):
+                    # Fixado mas ausente localmente: baixa para manter a
+                    # promessa de "sempre neste computador".
+                    await self._download(path, remote)
+                    base_files[path] = remote
+                    self._local_entry(path)["pinned"] = True
+                    stats["downloaded"] += 1
+                else:
+                    # Só na nuvem: só o metadado muda, nada é baixado.
+                    base_files[path] = remote
+                    self._set_cloud(path)
+                    self.log(f"novo/atualizado no cofre (só na nuvem): {path}")
+                continue
+
+            if local_changed:
+                if local_file is None:
+                    if base is not None and not base.get("deleted"):
+                        self.log(
+                            f"apagado manualmente da pasta: {path} — isso "
+                            "apaga do cofre. Para só liberar espaço, use "
+                            f"`hades evict {path}`."
+                        )
+                        await self._publish_delete(path, base)
+                        stats["deleted"] += 1
+                    else:
+                        self._set_cloud(path)
+                    continue
+                await self._upload(path, local_file, base)
+                stats["uploaded"] += 1
+                continue
+
+            # Sem mudança: registra presença sem baixar nada.
+            if local_file is not None:
+                entry = self._set_cached(
+                    path, local_file.size, local_hash, touch=False
+                )
+                if not entry.get("last_access"):
+                    entry["last_access"] = local_file.mtime
+            elif base is not None and not base.get("deleted"):
+                if entry.get("pinned"):
+                    await self._download(path, base)
+                    self._local_entry(path)["pinned"] = True
+                    stats["downloaded"] += 1
+                elif entry.get("presence") != "cached":
+                    self._set_cloud(path)
+
+        self.state["last_event_id"] = max(
+            int(self.state.get("last_event_id", 0)), max_seen
+        )
+        self.state.pop("local_known", None)
+        # Cache: despeja o excedente após envios/downloads desta rodada.
+        stats["evicted"] += len(self.enforce_cache_limit())
+        self._save()
+        changed = any(
+            stats[k] for k in ("uploaded", "deleted", "conflicts")
+        )
+        if publish_manifest and changed:
+            await self.publish_manifest()
+        return stats

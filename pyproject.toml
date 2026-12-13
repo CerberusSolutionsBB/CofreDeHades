@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cofre-de-hades"
+version = "0.2.0"
+description = "Cofre de Hades — sincronização criptografada de pasta usando o Telegram como armazenamento (arquivos sob demanda, cache local)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "Telethon>=1.36",
+    "watchdog>=4.0",
+    "cryptography>=42.0",
+    "argon2-cffi>=23.1",
+    "qrcode>=7.4",
+]
+
+[project.scripts]
+hades = "hades.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

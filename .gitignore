@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Segredos e estado local — NUNCA versionar
+.env
+.env.*
+!.env.example
+*.session
+*.session-journal
+config.json
+index.enc
+status.json
+*.key
+*.pem
+credentials*
+*secret*
+
+# Caches e temporários
+.cache/
+.hades-tmp/
+*.tmp
+*.temp
+*.part
+*~
+.DS_Store
+Thumbs.db
+
+# Pacotes gerados
+*.zip
+*.tar.gz
+*.tgz
