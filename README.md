@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.14.1 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.15.0 (executável com instalador, interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -57,6 +57,28 @@ O instalador cria um ambiente isolado em
 o suporte à pasta montada), cria o atalho `~/.local/bin/hades` e, no
 Linux, um item **Cofre de Hades** no menu de aplicativos que abre a
 interface gráfica. A instalação precisa de internet.
+
+## Executável com instalador (sem Python)
+
+Cada versão publicada no GitHub traz, na página da **Release** da tag,
+o programa já compilado — não precisa de Python, git nem internet para
+instalar (só para baixar):
+
+- **Linux:** baixe `cofre-de-hades-vX.Y.Z-linux-x86_64.tar.gz`,
+  descompacte e rode `./instalar-linux.sh`. Ele instala o executável em
+  `~/.local/bin` (atalho `hades` no terminal) e cria o item
+  **Cofre de Hades** no menu de aplicativos. Para remover:
+  `./desinstalar-linux.sh` (seus arquivos e configurações ficam).
+- **Mac:** baixe `cofre-de-hades-vX.Y.Z-macos.zip`, descompacte e
+  arraste **Cofre de Hades.app** para Aplicativos. Como o aplicativo
+  ainda não é assinado/notarizado, na primeira abertura o macOS pode
+  avisar: clique com o botão direito no aplicativo e escolha **Abrir**.
+
+A pasta montada continua pedindo o FUSE (Linux) ou macFUSE (Mac) do
+sistema, como na instalação pelo código-fonte abaixo. Os executáveis
+são compilados automaticamente pelo GitHub Actions a cada tag nova,
+depois de rodar a suíte de testes, e a Release traz o `SHA256SUMS.txt`
+para conferir o arquivo baixado.
 
 ## Primeiro acesso e retorno após sair da conta
 
@@ -323,7 +345,7 @@ mesmo tempo, as duas versões são guardadas (cópia “(conflito …)”).
 
 Cada versão do Cofre de Hades é publicada no GitHub do projeto
 (<https://github.com/CerberusSolutionsBB/CofreDeHades>), sempre com a
-sua tag (`v0.14.1`, `v0.15.0`, …) e, quando houver executável pronto,
+sua tag (`v0.15.0`, `v0.15.0`, …) e, quando houver executável pronto,
 como anexo da Release daquela tag.
 
 O programa percebe que existe versão nova **perguntando ao GitHub**:
@@ -344,10 +366,11 @@ no navegador) e **Agora não** (não avisa de novo sobre aquela versão).
   (`on` religa). A verificação manual continua funcionando.
 - Sem rede, a verificação automática fica em silêncio e nunca trava
   a abertura do programa.
-- **Baixar e instalar continua manual**, de propósito: o programa só
-  avisa e abre o link, nunca troca a própria versão sozinho no meio
-  de uma sincronização. Para atualizar pelo código-fonte:
-  `git pull` na pasta do projeto e `./install.sh` de novo.
+- **Baixar e instalar continua com a sua confirmação**, de propósito:
+  o programa só avisa e abre o link, nunca troca a própria versão
+  sozinho no meio de uma sincronização. Para atualizar, baixe o
+  executável novo da Release e rode o instalador de novo (ou, pelo
+  código-fonte, `git pull` e `./install.sh`).
 
 ## Como funciona (resumo)
 
