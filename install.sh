@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador do Cofre de Hades (v0.2 — arquivos sob demanda, cache de 10 GB) para Linux e macOS.
+# Instalador do Cofre de Hades (v0.3 — interface gráfica e pasta montada) para Linux e macOS.
 # Cria um ambiente virtual isolado e um atalho `hades` em ~/.local/bin.
 set -euo pipefail
 
@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="${HOME}/.local/share/cofre-de-hades/venv"
 BIN_DIR="${HOME}/.local/bin"
 
-echo "== Cofre de Hades — instalação (v0.2 — arquivos sob demanda, cache de 10 GB) =="
+echo "== Cofre de Hades — instalação (v0.3 — interface gráfica e pasta montada) =="
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Erro: python3 não encontrado."
@@ -37,6 +37,43 @@ fi
 echo "Instalando o Cofre de Hades e dependências (precisa de internet) …"
 "${VENV_DIR}/bin/pip" install --quiet --upgrade pip
 "${VENV_DIR}/bin/pip" install --quiet --upgrade "${SCRIPT_DIR}"
+# Suporte à pasta montada (FUSE/macFUSE): opcional, não bloqueia a
+# instalação se faltar a biblioteca do sistema.
+if "${VENV_DIR}/bin/pip" install --quiet --upgrade "mfusepy>=3.0" 2>/dev/null; then
+    echo "Suporte à pasta montada instalado (mfusepy)."
+else
+    echo "Aviso: não consegui instalar o suporte à pasta montada (mfusepy)."
+    echo "A interface gráfica e o terminal funcionam sem ele; para montar"
+    echo "a pasta ~/cofre-de-hades, veja as instruções no README."
+fi
+if ! "${VENV_DIR}/bin/python" -c 'import tkinter' 2>/dev/null; then
+    echo "Aviso: este Python não tem Tkinter (interface gráfica)."
+    echo "  Linux (Debian/Ubuntu): sudo apt install python3-tk"
+    echo "  Mac: Python de python.org ou 'brew install python-tk'"
+fi
+# Linux: item no menu de aplicativos abrindo a interface gráfica.
+if [ "$(uname -s)" = "Linux" ]; then
+    APPS_DIR="${HOME}/.local/share/applications"
+    mkdir -p "${APPS_DIR}"
+    cat > "${APPS_DIR}/cofre-de-hades.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Cofre de Hades
+GenericName=Arquivos do cofre
+Comment=Arquivos guardados com criptografia, baixados só quando você abre
+Exec=${HOME}/.local/bin/hades gui
+Terminal=false
+Categories=Utility;FileManager;
+Keywords=arquivos;cofre;nuvem;sincronização;
+StartupNotify=true
+DESKTOP
+    echo "Item no menu de aplicativos criado: Cofre de Hades"
+fi
+if [ "$(uname -s)" = "Darwin" ]; then
+    echo "Mac: para a pasta ~/cofre-de-hades aparecer no Finder, instale"
+    echo "o macFUSE gratuito de https://macfuse.github.io/ e autorize a"
+    echo "extensão em Ajustes > Privacidade e Segurança."
+fi
 
 mkdir -p "${BIN_DIR}"
 ln -sf "${VENV_DIR}/bin/hades" "${BIN_DIR}/hades"
@@ -66,10 +103,12 @@ echo "  1. Tenha em mãos a conta DEDICADA do Telegram no celular."
 echo "  2. Rode:  hades"
 echo "  3. Na primeira vez, o programa explica como criar o api_id/api_hash"
 echo "     em my.telegram.org, mostra um QR code para ler com o celular"
-echo "     (Configurações > Dispositivos > Conectar dispositivo), pede a"
-echo "     senha do cofre e começa a sincronizar ~/CofreDeHades."
-echo "  4. Arquivos do cofre ficam só na nuvem até você pedir:"
-echo "     'hades ls' lista tudo, 'hades get <caminho>' baixa para o"
-echo "     cache local (limite padrão de 10 GB), 'hades browse' navega."
+echo "     (Configurações > Dispositivos > Conectar dispositivo) e pede a"
+echo "     senha do cofre. Se você vem da v0.2, a pasta ~/CofreDeHades é"
+echo "     copiada para o cache interno e fica intacta como segurança."
+echo "  4. No dia a dia: 'hades gui' abre a interface gráfica e"
+echo "     'hades mount' monta a pasta ~/cofre-de-hades (no Mac, ela"
+echo "     aparece no Finder). Arquivos baixam só quando você abre,"
+echo "     dentro do cache local de 10 GB."
 echo
 echo "Detalhes e avisos de segurança no README.md deste pacote."

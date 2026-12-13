@@ -341,3 +341,40 @@ Cenário levantado por Luiz: se o cofre crescer para muito além do disco do com
 
 ### Escala honesta
 1 PB é o limite teórico do desenho, não uma promessa: limites de ritmo do Telegram, tempo de envio inicial e o risco de a conta ser limitada tornam volumes assim impraticáveis na prática. O que o cache de 10 GB resolve de verdade é o cenário realista de centenas de GB a poucos TB no Telegram com um disco local bem menor. Sincronização continua não sendo backup.
+
+## 18. Interface gráfica, pasta montada e Finder (v0.3.0, 13/12/2026)
+
+Luiz instalou a v0.2.0 e confirmou que funcionou de verdade. Pedidos
+seguintes: interface gráfica, integração nativa com o Finder e integração
+nativa no Linux — com a pasta montada chamada `cofre-de-hades` nos dois
+sistemas (`~/cofre-de-hades`; caminho personalizado, inclusive
+`/home/cofre-de-hades` com pasta criada via sudo, é aceito).
+
+### O que foi entregue
+- **GUI Tkinter** (`hades gui`) com foco em UI/UX e acessibilidade:
+  linguagem simples, estados com ícone+texto, busca com resultado em
+  texto, estado vazio amigável, confirmações que distinguem liberar
+  espaço de apagar do cofre, navegação completa por teclado com foco
+  visível, atalhos documentados (F1), letra ajustável, tema claro/escuro
+  de alto contraste e status sempre em texto. View-model separado e
+  testado sem janela. Limitação: suporte do Tkinter a leitores de tela é
+  limitado e está documentado, não disfarçado.
+- **Pasta virtual FUSE/macFUSE** (`hades mount`/`umount`): todos os
+  arquivos aparecem; abrir baixa sob demanda para o cache interno;
+  escrever/criar/renomear/apagar/mkdir refletem no cofre. Pastas vazias
+  passam a existir no cofre (eventos mkdir/rmdir + manifesto).
+- **Cache interno separado da montagem**
+  (`~/.local/share/cofre-de-hades/cache-files`): sem recursão e sem a
+  colisão `~/CofreDeHades` × `~/cofre-de-hades` no Mac. Migração copia a
+  pasta antiga e a deixa intacta como segurança.
+- **Linux desktop**: item no menu de aplicativos (instalador) e serviço
+  systemd do usuário gerado por `hades autostart`, sem ativar sozinho
+  (montar ainda pede a senha do cofre).
+- **Finder**: macFUSE é o caminho funcional (volume no Finder). File
+  Provider nativo exige Swift + Xcode + assinatura/notarização Apple:
+  esqueleto em `macos/`, explicitamente não testado. `.app` simples sem
+  assinatura gerado por `macos/make-app.sh`.
+
+### Regra de versão
+Toda versão publicada leva **tag anotada** (`v0.2.0`, `v0.3.0`, …),
+para Luiz identificar cada versão.

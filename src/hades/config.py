@@ -1,9 +1,17 @@
 """Configuração local e caminhos do Cofre de Hades.
 
-- config:  ~/.config/cofre-de-hades/config.json  (0600, contém api_hash)
-- sessão:  ~/.config/cofre-de-hades/telegram.session (0600)
-- dados:   ~/.local/share/cofre-de-hades/ (índice criptografado, temporários)
-- pasta:   ~/CofreDeHades (pasta única sincronizada)
+- config:   ~/.config/cofre-de-hades/config.json  (0600, contém api_hash)
+- sessão:   ~/.config/cofre-de-hades/telegram.session (0600)
+- dados:    ~/.local/share/cofre-de-hades/ (índice criptografado, temporários)
+- cache:    ~/.local/share/cofre-de-hades/cache-files (arquivos baixados;
+            interno, separado do ponto de montagem para não haver recursão
+            nem colisão de nome no Mac, onde o sistema de arquivos costuma
+            ignorar maiúsculas/minúsculas)
+- montagem: ~/cofre-de-hades (pasta virtual, Linux e Mac; é aqui que o
+            usuário vê e abre os arquivos)
+- antiga:   ~/CofreDeHades (pasta sincronizada das v0.1/v0.2; na primeira
+            execução da v0.3 o conteúdo é copiado para o cache interno e
+            a pasta antiga fica intacta como cópia de segurança)
 """
 
 from __future__ import annotations
@@ -17,6 +25,9 @@ from pathlib import Path
 
 APP_DIR_NAME = "cofre-de-hades"
 DEFAULT_SYNC_DIR = "~/CofreDeHades"
+# Pasta virtual montada (FUSE no Linux, macFUSE no Mac): mesmo nome nos
+# dois sistemas, dentro da home do usuário.
+DEFAULT_MOUNT_DIR = "~/cofre-de-hades"
 # Partes menores para abertura rápida/download sob demanda (seção 17 do
 # desenho): um arquivo grande vira várias mensagens de 32 MiB.
 DEFAULT_PART_SIZE = 32 * 1024 * 1024
@@ -108,10 +119,24 @@ class Config:
     system_topic_id: int | None = None
     part_size: int = DEFAULT_PART_SIZE
     cache_limit_bytes: int = DEFAULT_CACHE_LIMIT
+    mount_dir: str = DEFAULT_MOUNT_DIR
+    # Pasta interna onde os arquivos baixados (cache) ficam de verdade.
+    # Vazio = padrão em data_dir()/cache-files.
+    cache_dir: str = ""
 
     @property
     def sync_path(self) -> Path:
         return Path(self.sync_dir).expanduser()
+
+    @property
+    def mount_path(self) -> Path:
+        return Path(self.mount_dir).expanduser()
+
+    @property
+    def cache_path(self) -> Path:
+        if self.cache_dir:
+            return Path(self.cache_dir).expanduser()
+        return data_dir() / "cache-files"
 
     @property
     def has_api_credentials(self) -> bool:

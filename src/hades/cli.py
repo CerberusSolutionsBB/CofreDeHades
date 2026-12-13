@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.2).
+"""Interface de linha de comando do Cofre de Hades (v0.3).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -6,11 +6,14 @@ Fluxo da primeira execução:
 3. confirma que a conta é a dedicada antes de criar qualquer coisa;
 4. cria/reutiliza o supergrupo privado com tópicos e o tópico _sistema;
 5. cria ou desbloqueia o cofre criptografado (senha + kit de recuperação);
-6. sincroniza ~/CofreDeHades e fica vigiando mudanças.
+6. sincroniza e fica vigiando mudanças.
 
 Arquivos remotos NÃO são baixados automaticamente: ficam "só na nuvem"
-até `hades get`/`hades open`/`hades pin`/`hades browse`, dentro de um
-cache local com limite (padrão 10 GiB, LRU).
+até serem pedidos (`hades get`/`open`/`pin`/`browse`, interface gráfica
+`hades gui` ou abrir na pasta montada `~/cofre-de-hades`), dentro de um
+cache local interno com limite (padrão 10 GiB, LRU), separado do ponto
+de montagem. A pasta antiga ~/CofreDeHades é copiada para o cache
+interno na primeira execução da v0.3 e fica intacta como segurança.
 """
 
 from __future__ import annotations
@@ -263,12 +266,42 @@ def record_status(engine: Engine, cfg: cfgmod.Config, sync_dir: Path,
     )
 
 
+def prepare_cache_dir(cfg: cfgmod.Config, say) -> Path:
+    """Cache interno dos arquivos baixados, separado da montagem.
+
+    Migração v0.2 -> v0.3 sem perder dados: se o cache interno ainda
+    não existe e a pasta antiga ~/CofreDeHades tem arquivos, eles são
+    COPIADOS (a pasta antiga fica intacta como cópia de segurança).
+    """
+    import shutil
+
+    cache_dir = cfg.cache_path
+    legacy = cfg.sync_path
+    if not cache_dir.exists() and legacy.is_dir() and \
+            cache_dir.resolve() != legacy.resolve():
+        has_files = any(p.is_file() for p in legacy.rglob("*"))
+        if has_files:
+            say(
+                f"copiando arquivos de {legacy} para o cache interno "
+                f"({cache_dir}); a pasta antiga fica intacta como "
+                "cópia de segurança"
+            )
+            shutil.copytree(legacy, cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
 @asynccontextmanager
-async def open_engine(args: argparse.Namespace, quiet: bool = False):
+async def open_engine(args: argparse.Namespace, quiet: bool = False,
+                      vault_password: str | None = None,
+                      interactive: bool = True):
     """Login (QR se preciso) + cofre aberto + sincronização de metadados.
 
     A sincronização inicial envia alterações locais e registra arquivos
     remotos como só-na-nuvem, sem baixar conteúdo automaticamente.
+    Com interactive=False (GUI/montagem), nada é perguntado no terminal:
+    primeira configuração e confirmações continuam sendo feitas pelo
+    comando `hades`, e a senha vem de quem chamou.
     """
     from telethon import TelegramClient
 
@@ -279,12 +312,17 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False):
     cfgmod.ensure_private_dir(cfgmod.data_dir())
     cfg = cfgmod.load_config()
     if getattr(args, "sync_dir", None):
-        cfg.sync_dir = args.sync_dir
+        cfg.cache_dir = args.sync_dir
     if not cfg.has_api_credentials:
+        if not interactive:
+            raise RuntimeError(
+                "Primeira configuração pendente: rode `hades` no "
+                "terminal uma vez para criar as credenciais, ler o QR "
+                "code e definir a senha do cofre."
+            )
         if not prompt_api_credentials(cfg):
             raise SystemExit(2)
-    sync_dir = cfg.sync_path
-    sync_dir.mkdir(parents=True, exist_ok=True)
+    sync_dir = prepare_cache_dir(cfg, say)
 
     client = TelegramClient(
         str(cfgmod.session_base()),
@@ -298,6 +336,11 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False):
     cfgmod.protect_session_files()
     try:
         if not await client.is_user_authorized():
+            if not interactive:
+                raise RuntimeError(
+                    "Login pendente: rode `hades` no terminal para ler "
+                    "o QR code com a conta dedicada."
+                )
             if not await qr_login_flow(client):
                 raise SystemExit(2)
             cfgmod.protect_session_files()
@@ -308,6 +351,11 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False):
         username = f"@{me.username}" if me.username else "(sem @username)"
         say(f"conta conectada: {name} {username}")
         if cfg.account_id != me.id:
+            if not interactive:
+                raise RuntimeError(
+                    "Confirmação da conta dedicada pendente: rode "
+                    "`hades` no terminal uma vez."
+                )
             print(
                 "Antes de criar qualquer coisa, confirme: esta é a conta "
                 "DEDICADA ao Cofre de Hades (não a sua conta pessoal)?"
@@ -335,9 +383,25 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False):
         header = await find_vault_header(gateway)
         vault_is_new = header is None
         if vault_is_new:
+            if not interactive:
+                raise RuntimeError(
+                    "O cofre ainda não foi criado: rode `hades` no "
+                    "terminal para definir a senha e guardar o kit de "
+                    "recuperação."
+                )
             master_key = await create_vault(gateway)
             if master_key is None:
                 raise SystemExit(2)
+        elif vault_password is not None:
+            try:
+                master_key = crypto.unlock_with_password(
+                    header, vault_password
+                )
+            except crypto.VaultUnlockError:
+                raise RuntimeError(
+                    "Senha do cofre incorreta. Confira e tente de novo."
+                ) from None
+            say("cofre aberto")
         else:
             master_key = await unlock_vault(header)
             if master_key is None:
@@ -601,11 +665,164 @@ async def connected_cmd(args: argparse.Namespace) -> int:
         return 0
 
 
+def mount_cmd(args: argparse.Namespace) -> int:
+    """Monta ~/cofre-de-hades (Linux FUSE / Mac macFUSE) e fica ativo."""
+    import threading
+
+    from .vfs import fuse_unavailable_reason, mount_vault
+
+    unavailable = fuse_unavailable_reason()
+    if unavailable:
+        print(unavailable)
+        return 2
+    cfg = cfgmod.load_config()
+    mount_point = (
+        Path(args.path).expanduser() if getattr(args, "path", None)
+        else cfg.mount_path
+    )
+    if mount_point.resolve() == cfg.cache_path.resolve():
+        print("erro: o ponto de montagem não pode ser o cache interno")
+        return 2
+    if str(mount_point).startswith("/home/") and \
+            mount_point.parent == Path("/home") and \
+            not mount_point.exists():
+        print(
+            f"Para montar em {mount_point}, crie a pasta uma vez com "
+            "permissão de administrador:\n"
+            f"  sudo mkdir -p {mount_point}\n"
+            f"  sudo chown \"$USER\" {mount_point}\n"
+            "Depois rode `hades mount` de novo. O padrão "
+            "~/cofre-de-hades não precisa disso."
+        )
+        return 2
+    mount_point.mkdir(parents=True, exist_ok=True)
+    if any(mount_point.iterdir()):
+        print(
+            f"erro: {mount_point} não está vazia. Escolha uma pasta "
+            "vazia para montar (o conteúdo do cofre aparece nela)."
+        )
+        return 2
+
+    password = getpass.getpass("Senha do cofre: ")
+    loop = asyncio.new_event_loop()
+    ready: dict = {}
+    error: list[BaseException] = []
+
+    def loop_thread() -> None:
+        asyncio.set_event_loop(loop)
+
+        async def enter() -> None:
+            context = open_engine(
+                args, vault_password=password, interactive=False
+            )
+            engine, _cfg, _sync, _stats = await context.__aenter__()
+            ready["context"] = context
+            ready["engine"] = engine
+
+        try:
+            loop.run_until_complete(enter())
+        except BaseException as exc:  # noqa: BLE001 - reportado ao usuário
+            error.append(exc)
+            return
+        loop.run_forever()
+
+    thread = threading.Thread(target=loop_thread, daemon=True)
+    thread.start()
+    thread.join(timeout=120)
+    if error:
+        print(f"erro: {error[0]}")
+        return 2
+    if "engine" not in ready:
+        print("erro: demorou demais para conectar; tente de novo")
+        return 2
+
+    def run_async(coro):
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        return future.result()
+
+    engine = ready["engine"]
+    print(
+        f"Cofre de Hades montado em {mount_point}\n"
+        "Abra essa pasta no gerenciador de arquivos (no Mac, ela "
+        "aparece no Finder). Arquivos baixam só quando você abre.\n"
+        "Para desmontar: Ctrl+C aqui ou `hades umount` em outro terminal."
+    )
+    try:
+        mount_vault(engine, run_async, mount_point)
+    except RuntimeError as exc:
+        print(f"erro: {exc}")
+        return 2
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                ready["context"].__aexit__(None, None, None), loop
+            )
+            future.result(timeout=30)
+        except Exception:
+            pass
+        loop.call_soon_threadsafe(loop.stop)
+    print("pasta desmontada.")
+    return 0
+
+
+def umount_cmd(args: argparse.Namespace) -> int:
+    cfg = cfgmod.load_config()
+    mount_point = (
+        Path(args.path).expanduser() if getattr(args, "path", None)
+        else cfg.mount_path
+    )
+    if platform.system() == "Darwin":
+        command = ["umount", str(mount_point)]
+    else:
+        command = ["fusermount3", "-u", str(mount_point)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0 and platform.system() != "Darwin":
+        result = subprocess.run(
+            ["fusermount", "-u", str(mount_point)],
+            capture_output=True, text=True,
+        )
+    if result.returncode == 0:
+        print(f"desmontado: {mount_point}")
+        return 0
+    print(
+        f"não consegui desmontar {mount_point}. "
+        "Feche programas usando arquivos de lá e tente de novo, "
+        "ou aperte Ctrl+C no terminal do `hades mount`."
+    )
+    return 2
+
+
+def autostart_cmd() -> int:
+    from . import desktop
+
+    if platform.system() == "Darwin":
+        print(
+            "No Mac, para montar ao entrar: Ajustes > Geral > Itens de "
+            "Início de Sessão, ou rode `hades mount` quando precisar. "
+            "A pasta padrão é ~/cofre-de-hades e aparece no Finder."
+        )
+        return 0
+    path = desktop.install_systemd_service()
+    print(f"Serviço criado (ainda não ativado): {path}")
+    print("Para montar automaticamente ao entrar na sua sessão:")
+    print("  systemctl --user daemon-reload")
+    print("  systemctl --user enable --now cofre-de-hades.service")
+    print("Para desativar depois:")
+    print("  systemctl --user disable --now cofre-de-hades.service")
+    print("Atenção: o serviço pede a senha do cofre no terminal; "
+          "sem desbloqueio automático, ele só funciona se você "
+          "acompanhar a abertura. Veja o README.")
+    return 0
+
+
 def config_cmd(args: argparse.Namespace) -> int:
     cfg = cfgmod.load_config()
     if args.key is None:
         print("Configuração do Cofre de Hades")
-        print(f"  pasta sincronizada : {cfg.sync_path}")
+        print(f"  pasta montada      : {cfg.mount_path}")
+        print(f"  cache interno      : {cfg.cache_path}")
         print(f"  limite do cache    : "
               f"{cfgmod.format_size(cfg.cache_limit_bytes)}")
         print(f"  tamanho das partes : {cfgmod.format_size(cfg.part_size)}")
@@ -640,8 +857,9 @@ def config_cmd(args: argparse.Namespace) -> int:
 
 def status_cmd() -> int:
     cfg = cfgmod.load_config()
-    print("Cofre de Hades — status (v0.2, arquivos sob demanda)")
-    print(f"  pasta sincronizada : {cfg.sync_path}")
+    print("Cofre de Hades — status (v0.3, interface gráfica e pasta montada)")
+    print(f"  pasta montada      : {cfg.mount_path}")
+    print(f"  cache interno      : {cfg.cache_path}")
     print(f"  limite do cache    : {cfgmod.format_size(cfg.cache_limit_bytes)}")
     print(f"  tamanho das partes : {cfgmod.format_size(cfg.part_size)}")
     print(f"  configuração       : {cfgmod.config_path()}")
@@ -698,7 +916,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hades",
         description=(
-            "Cofre de Hades — ~/CofreDeHades com armazenamento criptografado "
+            "Cofre de Hades — arquivos com armazenamento criptografado "
             "no Telegram. Arquivos remotos ficam só na nuvem e baixam ao "
             "clicar (get/open/browse), dentro de um cache local com limite "
             "(padrão 10 GiB). Sem comando, inicia a sincronização."
@@ -711,7 +929,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--sync-dir", default=None,
-                        help="pasta sincronizada (padrão: ~/CofreDeHades)")
+                        help="cache interno de arquivos baixados (avançado)")
 
     run = sub.add_parser("run", parents=[common],
                          help="inicia a sincronização (padrão)")
@@ -763,6 +981,20 @@ def build_parser() -> argparse.ArgumentParser:
     config.add_argument("value", nargs="?",
                         help="valor, ex.: 10GB, 500MB, 32MiB")
 
+    sub.add_parser("gui", parents=[common],
+                   help="abre a interface gráfica")
+    mount = sub.add_parser(
+        "mount", parents=[common],
+        help="monta a pasta virtual (padrão ~/cofre-de-hades, Linux e Mac)")
+    mount.add_argument("path", nargs="?", default=None,
+                       help="ponto de montagem (padrão: ~/cofre-de-hades)")
+    umount = sub.add_parser("umount", help="desmonta a pasta virtual")
+    umount.add_argument("path", nargs="?", default=None,
+                        help="ponto de montagem (padrão: ~/cofre-de-hades)")
+    sub.add_parser(
+        "autostart",
+        help="cria o serviço de montagem no login (sem ativar sozinho)")
+
     sub.add_parser("status", help="mostra o estado local, sem conectar")
     sub.add_parser("logout", help="apaga a sessão local do Telegram")
     return parser
@@ -777,6 +1009,16 @@ def main(argv: list[str] | None = None) -> int:
         return logout_cmd()
     if args.command == "config":
         return config_cmd(args)
+    if args.command == "gui":
+        from .gui import run_gui
+
+        return run_gui(args)
+    if args.command == "mount":
+        return mount_cmd(args)
+    if args.command == "umount":
+        return umount_cmd(args)
+    if args.command == "autostart":
+        return autostart_cmd()
     if args.command is None:
         args.command = "run"
         args.once = False

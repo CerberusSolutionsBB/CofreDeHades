@@ -111,6 +111,9 @@ class Engine:
         self.state.setdefault("files", {})
         self.state.setdefault("blobs", {})
         self.state.setdefault("topics", {})
+        # Pastas vazias (criadas pela pasta montada/GUI) também existem
+        # no cofre a partir da v0.3; antes só pastas com arquivo.
+        self.state.setdefault("dirs", [])
         if "local" not in self.state:
             local: dict[str, dict] = {}
             for path, record in self.state["files"].items():
@@ -408,6 +411,19 @@ class Engine:
                         "state": self.derived_state(path),
                     }
                 )
+        # Pastas vazias registradas no cofre também aparecem.
+        for dir_path in self.state.get("dirs", []):
+            if not dir_path.startswith(prefix):
+                continue
+            rest = dir_path[len(prefix):]
+            if not rest:
+                continue
+            name = rest.split("/", 1)[0]
+            dirs.setdefault(
+                name,
+                {"name": name, "path": prefix + name, "is_dir": True,
+                 "size": 0, "count": 0, "state": "dir"},
+            )
         # Arquivos locais ainda não enviados também aparecem.
         for path, entry in self.state.get("local", {}).items():
             if path in self.state.get("files", {}):
@@ -427,6 +443,188 @@ class Engine:
         return sorted(dirs.values(), key=lambda e: e["name"].lower()) + sorted(
             files, key=lambda e: e["name"].lower()
         )
+
+    # ---------- operações diretas (GUI / pasta montada) ----------
+
+    def directories(self) -> set[str]:
+        """Todas as pastas do cofre (com arquivo ou vazias)."""
+        result = {""}
+        for path in self.state.get("dirs", []):
+            parts = path.split("/")
+            for i in range(1, len(parts) + 1):
+                result.add("/".join(parts[:i]))
+        for path, record in self.state.get("files", {}).items():
+            if record.get("deleted") or "/" not in path:
+                continue
+            parts = path.split("/")[:-1]
+            for i in range(1, len(parts) + 1):
+                result.add("/".join(parts[:i]))
+        return result
+
+    def is_dir(self, path: str) -> bool:
+        return path.strip("/") in self.directories()
+
+    def file_record(self, path: str) -> dict | None:
+        record = self.state.get("files", {}).get(path.strip("/"))
+        if record is None or record.get("deleted"):
+            return None
+        return record
+
+    async def mkdir(self, path: str) -> None:
+        path = path.strip("/")
+        if not path or self.is_dir(path):
+            return
+        if self.file_record(path) is not None:
+            raise crypto.VaultError(f"já existe um arquivo com esse nome: {path}")
+        parts = path.split("/")
+        for i in range(1, len(parts) + 1):
+            sub = "/".join(parts[:i])
+            if sub not in self.state.setdefault("dirs", []):
+                self.state["dirs"].append(sub)
+                await self._publish_event(
+                    {"v": 1, "op": "mkdir", "path": sub,
+                     "device": self.device_id}
+                )
+        (self.sync_dir / path).mkdir(parents=True, exist_ok=True)
+        self._save()
+        self.log(f"pasta criada: {path}")
+
+    async def rmdir(self, path: str) -> None:
+        path = path.strip("/")
+        if not path or not self.is_dir(path):
+            raise crypto.VaultError(f"pasta não existe no cofre: {path}")
+        if self.list_entries(path):
+            raise crypto.VaultError(f"a pasta não está vazia: {path}")
+        if path in self.state.get("dirs", []):
+            self.state["dirs"].remove(path)
+            await self._publish_event(
+                {"v": 1, "op": "rmdir", "path": path,
+                 "device": self.device_id}
+            )
+        local = self.sync_dir / path
+        try:
+            local.rmdir()
+        except OSError:
+            pass
+        self._save()
+        self.log(f"pasta apagada: {path}")
+
+    async def delete_path(self, path: str) -> None:
+        """Apaga do cofre (tombstone). Diferente de liberar espaço."""
+        path = path.strip("/")
+        record = self.file_record(path)
+        if record is None:
+            if self.is_dir(path) and path:
+                await self.rmdir(path)
+                return
+            raise crypto.VaultError(f"arquivo não está no cofre: {path}")
+        await self._publish_delete(path, record)
+        target = self.sync_dir / path
+        try:
+            target.unlink()
+        except FileNotFoundError:
+            pass
+        self._save()
+        await self.publish_manifest()
+
+    async def rename_path(self, old: str, new: str) -> None:
+        """Renomeia sem baixar: mesmo blob, novo registro + tombstone."""
+        old = old.strip("/")
+        new = new.strip("/")
+        if not old or not new or old == new:
+            return
+        if self.file_record(new) is not None or self.is_dir(new):
+            raise crypto.VaultError(f"já existe algo com esse nome: {new}")
+        record = self.file_record(old)
+        if record is not None:
+            moved = {
+                **record,
+                "path": new,
+                "version": uuid.uuid4().hex,
+                "parent_version": record.get("version"),
+            }
+            root = root_of(new)
+            topic_id = await self._ensure_topic(root)
+            await self._publish_event(
+                {"v": 1, "op": "put", "path": new, "root": root,
+                 "topic_id": topic_id, "device": self.device_id,
+                 "record": moved,
+                 "blob": self.state.get("blobs", {}).get(record["blob_id"])}
+            )
+            self.state["files"][new] = moved
+            entry = self.state.get("local", {}).pop(old, None)
+            if entry is not None:
+                self.state.setdefault("local", {})[new] = entry
+            local_old = self.sync_dir / old
+            if local_old.is_file():
+                local_new = self.sync_dir / new
+                local_new.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(local_old, local_new)
+            await self._publish_delete(old, record)
+            # _publish_delete marca o estado local do caminho antigo;
+            # o novo mantém o estado transferido acima.
+            self._save()
+            await self.publish_manifest()
+            self.log(f"renomeado: {old} → {new}")
+            return
+        if self.is_dir(old):
+            # Renomear pasta: cada arquivo dentro muda de caminho.
+            prefix = old + "/"
+            children = sorted(
+                p for p, r in self.state.get("files", {}).items()
+                if p.startswith(prefix) and not r.get("deleted")
+            )
+            for child in children:
+                await self.rename_path(child, new + child[len(old):])
+            dirs = self.state.get("dirs", [])
+            for dir_path in sorted(d for d in dirs if d == old or d.startswith(prefix)):
+                await self.mkdir(new + dir_path[len(old):])
+            for dir_path in sorted(
+                (d for d in list(dirs) if d == old or d.startswith(prefix)),
+                reverse=True,
+            ):
+                if dir_path in dirs:
+                    dirs.remove(dir_path)
+                    await self._publish_event(
+                        {"v": 1, "op": "rmdir", "path": dir_path,
+                         "device": self.device_id}
+                    )
+            self._save()
+            return
+        raise crypto.VaultError(f"não está no cofre: {old}")
+
+    async def upload_local_path(self, path: str) -> dict:
+        """Envia o arquivo já gravado no cache interno (GUI/montagem)."""
+        path = path.strip("/")
+        target = self.sync_dir / path
+        if not target.is_file():
+            raise crypto.VaultError(f"arquivo local não encontrado: {path}")
+        local = LocalFile(
+            path=path,
+            size=target.stat().st_size,
+            mtime=target.stat().st_mtime,
+            content_hash=crypto.sha256_file(target),
+        )
+        base = self.state.get("files", {}).get(path)
+        if base is not None and not base.get("deleted") and \
+                base.get("content_hash") == local.content_hash:
+            self._set_cached(path, local.size, local.content_hash)
+            self._save()
+            return base
+        record = await self._upload(path, local, base)
+        self._save()
+        await self.publish_manifest()
+        self.enforce_cache_limit(exclude={path})
+        return record
+
+    async def write_bytes(self, path: str, data: bytes) -> dict:
+        path = path.strip("/")
+        target = self.sync_dir / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + ".tmp-hades")
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+        return await self.upload_local_path(path)
 
     # ---------- utilidades ----------
 
@@ -480,6 +678,15 @@ class Engine:
 
     @staticmethod
     def _apply_event_to(state: dict, event: dict) -> None:
+        if event.get("op") in ("mkdir", "rmdir"):
+            dirs = state.setdefault("dirs", [])
+            path = event.get("path")
+            if path:
+                if event["op"] == "mkdir" and path not in dirs:
+                    dirs.append(path)
+                elif event["op"] == "rmdir" and path in dirs:
+                    dirs.remove(path)
+            return
         record = event.get("record") or {}
         path = event.get("path") or record.get("path")
         if not path:
@@ -520,6 +727,7 @@ class Engine:
             self.state["files"] = manifest.get("files", {})
             self.state["blobs"] = manifest.get("blobs", {})
             self.state["topics"] = manifest.get("topics", {})
+            self.state["dirs"] = manifest.get("dirs", [])
             since = int(manifest.get("last_event_id", 0))
             self.log("índice reconstruído a partir do manifesto")
         else:
@@ -734,6 +942,7 @@ class Engine:
             "files": self.state.get("files", {}),
             "blobs": self.state.get("blobs", {}),
             "topics": self.state.get("topics", {}),
+            "dirs": self.state.get("dirs", []),
             "last_event_id": int(self.state.get("last_event_id", 0)),
             "device": self.device_id,
         }
@@ -772,6 +981,7 @@ class Engine:
             "files": copy.deepcopy(self.state.get("files", {})),
             "blobs": copy.deepcopy(self.state.get("blobs", {})),
             "topics": copy.deepcopy(self.state.get("topics", {})),
+            "dirs": copy.deepcopy(self.state.get("dirs", [])),
         }
         remote_changed: set[str] = set()
         max_seen = last_id
@@ -791,8 +1001,9 @@ class Engine:
             self._apply_event_to(remote_state, event)
             if path and not own_already_applied:
                 remote_changed.add(path)
-        # Blobs/tópicos remotos passam a ser conhecidos localmente.
+        # Blobs/tópicos/pastas remotos passam a ser conhecidos localmente.
         self.state["blobs"] = remote_state["blobs"]
+        self.state["dirs"] = remote_state["dirs"]
         for root, topic_id in remote_state["topics"].items():
             self.state.setdefault("topics", {}).setdefault(root, topic_id)
 
