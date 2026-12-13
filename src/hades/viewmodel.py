@@ -32,6 +32,7 @@ SHORTCUTS = [
     ("Ctrl+F", "buscar", "Ir para a busca"),
     ("F5 ou Ctrl+R", "atualizar", "Atualizar a lista"),
     ("Enter", "abrir", "Abrir a pasta ou baixar e abrir o arquivo"),
+    ("F2", "renomear", "Renomear o arquivo ou pasta selecionado"),
     ("Ctrl+D", "baixar", "Baixar o arquivo para este computador"),
     ("Ctrl+P", "fixar", "Fixar ou desafixar neste computador"),
     ("Ctrl+E", "liberar", "Liberar espaço (sem apagar do cofre)"),

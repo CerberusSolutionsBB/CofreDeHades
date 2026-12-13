@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.12.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.13.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -541,7 +541,7 @@ def run_gui(args) -> int:
         elif due:
             sync_status(f"Lixeira · {due} item(ns) vencem em até 24 h")
 
-    def refresh(announce: bool = True) -> None:
+    def refresh(announce: bool = True, select_path=None) -> None:
         update_trash()
         query = search_var.get().strip()
         key = section.get()
@@ -555,7 +555,7 @@ def run_gui(args) -> int:
                 or vm.file_group(e["name"]) == key)]
         tree.heading("nome", text="Nome e localização" if locations else "Nome")
         visible = vm.filter_entries(entries, query)
-        previous = rows.get(next(iter(tree.selection()), ""), {}).get("path")
+        previous = select_path or rows.get(next(iter(tree.selection()), ""), {}).get("path")
         keep = None
         tree.delete(*tree.get_children())
         rows.clear()
@@ -652,6 +652,7 @@ def run_gui(args) -> int:
                         "retention": "Configurações da lixeira salvas.",
                         "adicionar": "Arquivo guardado no cofre.",
                         "mover": "Arquivo movido.",
+                        "rename": f"Renomeado para {result}" if tag == "rename" else "",
                         "nova_pasta": "Pasta criada.",
                     }
                     if tag == "purge" and result:
@@ -673,7 +674,15 @@ def run_gui(args) -> int:
                     set_status(messages.get(tag, "Pronto."))
                     if tag == "abrir" and isinstance(result, Path):
                         open_with_default_app(result)
-                refresh(announce=False)
+                if ok and tag == "rename":
+                    if search_var.get().strip() or section.get() != "home":
+                        section.set("home")
+                        folder[0] = result.rpartition("/")[0]
+                        search_var.set("")
+                    refresh(announce=False, select_path=result)
+                    focus_files()
+                else:
+                    refresh(announce=False)
                 if exit_pending.is_set() and ok:
                     shutdown()
                     return
@@ -737,6 +746,50 @@ def run_gui(args) -> int:
         async def release():
             engine.evict(entry["path"])
         run_operation("liberar", release(), "Liberando espaço…")
+
+    def do_rename(event=None):
+        if busy[0] or not (item := selected()):
+            return
+        old = item["path"]
+        name = old.rsplit("/", 1)[-1]
+        suffix = "" if item["is_dir"] else Path(name).suffix
+        dialog = tk.Toplevel(root)
+        dialog.title("Renomear pasta" if item["is_dir"] else "Renomear arquivo")
+        dialog.transient(root)
+        dialog.resizable(False, False)
+        form = ttk.Frame(dialog, padding=20)
+        form.pack()
+        ttk.Label(form, text="Novo nome", font=font(True, 3)).pack(anchor="w")
+        field = ttk.Entry(form, width=38, font=font(False, 2))
+        field.insert(0, name)
+        field.pack(fill="x", pady=(10, 16))
+        buttons = ttk.Frame(form)
+        buttons.pack(fill="x")
+
+        def accept():
+            new = field.get().strip()
+            if not new:
+                field.focus_set()
+                return
+            if suffix and Path(new).suffix.casefold() != suffix.casefold():
+                if not messagebox.askyesno("Alterar extensão?",
+                        f"Trocar ou remover {suffix} pode mudar como o arquivo abre. Continuar?",
+                        default="no", parent=dialog):
+                    return
+            dialog.destroy()
+            if name != new:
+                run_operation("rename", engine.rename_item(old, new), "Renomeando…")
+
+        ttk.Button(buttons, text="Renomear", command=accept).pack(side="right")
+        ttk.Button(buttons, text="Cancelar", command=dialog.destroy).pack(side="right", padx=8)
+        dialog.bind("<Return>", lambda _: accept())
+        dialog.bind("<Escape>", lambda _: dialog.destroy())
+        dialog.update_idletasks()
+        root.tk.call("tk::PlaceWindow", dialog, "widget", root)
+        dialog.grab_set()
+        field.focus_force()
+        field.selection_range(0, len(name) - len(suffix))
+        field.icursor(len(name) - len(suffix))
 
     def do_delete() -> None:
         if busy[0]:
@@ -1009,6 +1062,7 @@ def run_gui(args) -> int:
             update_selection()
             entry = rows[iid]
             context.add_command(label="Abrir", command=do_open)
+            context.add_command(label="Renomear…", command=do_rename, accelerator="F2")
             if entry["is_dir"]:
                 context.add_command(label="Adicionar arquivos nesta pasta…",
                                     command=lambda: do_add_file(entry["path"]))
@@ -1107,6 +1161,8 @@ def run_gui(args) -> int:
     # ---------- teclado ----------
     tree.bind("<Double-Button-1>", lambda e: do_open() if tree.identify_row(e.y) else None)
     tree.bind("<Return>", lambda _e: do_open())
+    for surface in (tree, grid.canvas):
+        surface.bind("<F2>", do_rename)
     root.bind("<Control-f>", lambda _e: search_entry.focus_set())
     root.bind("<F5>", lambda _e: do_refresh())
     root.bind("<Control-r>", lambda _e: do_refresh())
@@ -1193,7 +1249,7 @@ def run_gui(args) -> int:
     def periodic_sync():
         if closing:
             return
-        if not busy[0] and not exit_pending.is_set():
+        if not busy[0] and not exit_pending.is_set() and root.grab_current() is None:
             run_operation("auto", synchronize(worker), "Sincronizando…")
         root.after(SYNC_INTERVAL_MS, periodic_sync)
 

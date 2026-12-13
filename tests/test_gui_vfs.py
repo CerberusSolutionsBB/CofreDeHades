@@ -427,3 +427,43 @@ def test_storage_explains_single_and_multiple_parts(tmp_path):
     assert dict(vm.item_details(engine, first))[label] == "Arquivo inteiro, sem divisão."
     description = dict(vm.item_details(engine, second))[label]
     assert "partes" in description and "ao baixar" in description
+
+
+def test_rename_folder_keeps_contents_pins_and_empty_dirs(tmp_path):
+    g, _, other, _, engine, cache = seed(tmp_path, {
+        "docs/sub/a.txt": b"texto", "docs/b.pdf": b"pdf"})
+    run(engine.mkdir("docs/sub/vazia"))
+    run(engine.pin("docs/sub/a.txt"))
+    uploads = list(g.blob_uploads)
+    assert run(engine.rename_item("docs", "Meus dados")) == "Meus dados"
+    assert not (cache / "docs").exists()
+    assert (cache / "Meus dados/sub/a.txt").read_bytes() == b"texto"
+    assert engine.derived_state("Meus dados/sub/a.txt") == "pinned"
+    assert engine.derived_state("Meus dados/b.pdf") == "cloud"
+    run(other.sync_once())
+    assert not other.is_dir("docs") and other.is_dir("Meus dados/sub/vazia")
+    assert run(other.materialize("Meus dados/b.pdf")).read_bytes() == b"pdf"
+    assert not other.state["trash"] and g.blob_uploads == uploads
+
+
+def test_rename_file_and_conflicts(tmp_path):
+    g, _, other, _, engine, cache = seed(tmp_path, {"p/a.pdf": b"abc", "p/b.pdf": b"xyz"})
+    for bad in ("", "..", "a/b", "B.pdf", ".DS_Store"):
+        with pytest.raises(ValueError):
+            run(engine.rename_item("p/a.pdf", bad))
+    assert run(engine.rename_item("p/a.pdf", "Meu arquivo.pdf")) == "p/Meu arquivo.pdf"
+    assert not (cache / "p/Meu arquivo.pdf").exists()
+    run(other.sync_once())
+    assert run(other.materialize("p/Meu arquivo.pdf")).read_bytes() == b"abc"
+    assert not other.state["trash"]
+
+
+def test_folder_rename_offline_rolls_back(tmp_path):
+    from unittest.mock import AsyncMock
+    g, _, _, _, engine, cache = seed(tmp_path, {"docs/a": b"x"})
+    run(engine.pin("docs"))
+    g.publish_system_text = AsyncMock(side_effect=OSError("sem conexão"))
+    with pytest.raises(OSError):
+        run(engine.rename_item("docs", "nova"))
+    assert (cache / "docs/a").read_bytes() == b"x"
+    assert engine.is_dir("docs") and not engine.is_dir("nova")

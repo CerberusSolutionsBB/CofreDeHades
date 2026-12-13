@@ -40,7 +40,7 @@ from typing import Callable, Protocol
 from . import crypto, envelope, scanner
 from .config import DEFAULT_CACHE_LIMIT, DEFAULT_PART_SIZE, format_size
 from .scanner import LocalFile
-from .trash import KEYS, TrashMixin, apply_change
+from .trash import KEYS, TrashMixin, apply_change, canonical
 
 
 @dataclass
@@ -492,14 +492,39 @@ class Engine(TrashMixin):
             raise crypto.VaultError(f"a pasta não está vazia: {path}")
         await self.delete_path(path)
 
+    async def rename_item(self, old: str, name: str) -> str:
+        """Renomeia no mesmo diretório, conferindo o destino após sincronizar."""
+        name = name.strip()
+        if (not name or name in {".", ".."} or "/" in name or "\\" in name
+                or any(ord(c) < 32 for c in name) or len(name.encode()) > 255):
+            raise ValueError("Digite um nome válido, sem barras ou quebras de linha.")
+        parent, _, current = old.rpartition("/")
+        new = f"{parent}/{name}" if parent else name
+        if name == current:
+            return old
+        if scanner.is_ignored(new) or name in scanner.IGNORED_DIRS:
+            raise ValueError("Esse nome é reservado pela sincronização.")
+        await self.sync_once(maintenance=False)
+        for entry in self.list_entries(parent):
+            if entry["path"] != old and canonical(entry["name"]) == canonical(name):
+                raise ValueError("Já existe um item com esse nome nesta pasta.")
+        await self.rename_path(old, new)
+        return new
+
     async def rename_path(self, old: str, new: str) -> None:
         """Renomeia sem baixar: mesmo blob, novo registro + tombstone."""
         old = old.strip("/")
         new = new.strip("/")
         if not old or not new or old == new:
             return
+        source = self._safe_target(old)
+        destination = self._safe_target(new)
+        if new.startswith(old + "/"):
+            raise crypto.VaultError("Uma pasta não pode ser movida para dentro dela mesma.")
+        same_item = (canonical(old) == canonical(new) and source.exists()
+                     and destination.exists() and source.samefile(destination))
         if (self.file_record(new) is not None or self.is_dir(new)
-                or (self.sync_dir / new).exists()):
+                or (destination.exists() and not same_item)):
             raise crypto.VaultError(f"já existe algo com esse nome: {new}")
         record = self.file_record(old)
         if record is not None:
@@ -534,28 +559,39 @@ class Engine(TrashMixin):
             self.log(f"renomeado: {old} → {new}")
             return
         if self.is_dir(old):
-            # Renomear pasta: cada arquivo dentro muda de caminho.
+            # Registra a árvore em um evento para evitar renomeações parciais.
             prefix = old + "/"
-            children = sorted(
-                p for p, r in self.state.get("files", {}).items()
-                if p.startswith(prefix) and not r.get("deleted")
-            )
-            for child in children:
-                await self.rename_path(child, new + child[len(old):])
-            dirs = self.state.get("dirs", [])
-            for dir_path in sorted(d for d in dirs if d == old or d.startswith(prefix)):
-                await self.mkdir(new + dir_path[len(old):])
-            for dir_path in sorted(
-                (d for d in list(dirs) if d == old or d.startswith(prefix)),
-                reverse=True,
-            ):
-                if dir_path in dirs:
-                    dirs.remove(dir_path)
-                    await self._publish_event(
-                        {"v": 1, "op": "rmdir", "path": dir_path,
-                         "device": self.device_id}
-                    )
+            removed = sorted(d for d in self.directories() if d == old or d.startswith(prefix))
+            added = [new + d[len(old):] for d in removed]
+            changes = {}
+            moves = {}
+            for path, child in self.state["files"].items():
+                if not path.startswith(prefix) or child.get("deleted"):
+                    continue
+                dest = new + path[len(old):]
+                moves[path] = dest
+                changes[path] = dict(child, deleted=True, version=uuid.uuid4().hex,
+                                     parent_version=child["version"])
+                changes[dest] = dict(child, path=dest, version=uuid.uuid4().hex,
+                                     parent_version=child["version"])
+            event = dict(v=2, op="rename_tree", device=self.device_id,
+                         removed_dirs=removed, dirs=added, changes=changes)
+            moved = source.is_dir()
+            if moved:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                source.rename(destination)
+            try:
+                await self._publish_event(event)
+            except Exception:
+                if moved:
+                    destination.rename(source)
+                raise
+            self._apply_event_to(self.state, event)
+            for path, dest in moves.items():
+                self.state["local"][dest] = self.state["local"].pop(path, {})
+                self._set_cloud(path)
             self._save()
+            await self.publish_manifest()
             return
         raise crypto.VaultError(f"não está no cofre: {old}")
 
@@ -643,6 +679,11 @@ class Engine(TrashMixin):
 
     @staticmethod
     def _apply_event_to(state: dict, event: dict) -> None:
+        if event.get("op") == "rename_tree":
+            remaining = set(state.get("dirs", [])) - set(event["removed_dirs"])
+            state["dirs"] = sorted(remaining | set(event["dirs"]))
+            state["files"].update(event["changes"])
+            return
         if event.get("op") in ("trash", "restore", "pending", "purge", "retention"):
             apply_change(state, event)
             return
@@ -965,6 +1006,7 @@ class Engine(TrashMixin):
                 continue
             stats["remote_events"] += 1
             self._apply_event_to(remote_state, event)
+            removed_dirs.update(event.get("removed_dirs", []))
             if event.get("op") == "trash":
                 removed_dirs.update(event["item"]["dirs"])
         remote_changed = {p for p, r in remote_state["files"].items()
