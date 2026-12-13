@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.10.1 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.10.2 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -119,8 +119,8 @@ arquivos fixados, locais, documentos, imagens, áudio e vídeo de todo o cofre.
 
 Clique em um arquivo ou pasta para ver o painel **Informações**. Ele mostra
 o caminho, tamanho e disponibilidade local sem iniciar downloads. Para
-pastas, os totais incluem as subpastas. Use a caixa **Informações** junto à
-busca para ocultar ou mostrar o painel.
+pastas, os totais incluem as subpastas. Clique em **ⓘ** junto à busca para mostrar ou ocultar o painel. A seta **←**
+volta à pasta anterior. Passe o ponteiro sobre os ícones para ver as dicas.
 
 A busca procura nomes em todo o cofre, inclusive em subpastas e entre arquivos
 que estão só na nuvem. Digite parte do nome, com ou sem acentos, ou um trecho

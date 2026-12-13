@@ -418,3 +418,12 @@ def test_item_details_offline_and_cloud(tmp_path):
     assert folder["Subpastas"] == "2"
     assert folder["Somente na nuvem"] == "1"
     assert not (cache / "docs/arquivos/remoto.txt").exists()
+
+
+def test_storage_explains_single_and_multiple_parts(tmp_path):
+    _, _, _, _, engine, _ = seed(tmp_path, {"a": b"x", "b": b"x" * 1000})
+    first, second = engine.list_entries()
+    label = "Como está guardado no Telegram"
+    assert dict(vm.item_details(engine, first))[label] == "Arquivo inteiro, sem divisão."
+    description = dict(vm.item_details(engine, second))[label]
+    assert "partes" in description and "ao baixar" in description

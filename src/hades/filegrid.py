@@ -9,6 +9,22 @@ from PIL import Image, ImageOps, ImageTk
 from .viewmodel import file_group
 
 
+def auto_scroll(widget, axis="y", command=None):
+    """Reserva espaço para rolagem só quando a área visível é insuficiente."""
+    vertical = axis == "y"
+    bar = ttk.Scrollbar(widget.master, orient="vertical" if vertical else "horizontal",
+                        command=command or getattr(widget, axis + "view"))
+
+    def update(first, last):
+        if float(first) <= 0 and float(last) >= 1:
+            bar.pack_forget()
+        elif not bar.winfo_manager() and widget.winfo_manager() == "pack":
+            bar.pack(side="right" if vertical else "bottom", fill=axis, before=widget)
+        bar.set(first, last)
+
+    widget.configure(**{axis + "scrollcommand": update})
+
+
 class FileGrid(ttk.Frame):
     def __init__(self, master, tree, rows, directory):
         super().__init__(master)
@@ -20,9 +36,7 @@ class FileGrid(ttk.Frame):
         self.cols = 1
         self.step = self.height = 190
         self.canvas = c = tk.Canvas(self, highlightthickness=0, takefocus=True)
-        bar = ttk.Scrollbar(self, command=self.scroll)
-        bar.pack(side="right", fill="y")
-        c.configure(yscrollcommand=bar.set)
+        auto_scroll(c, command=self.scroll)
         c.pack(fill="both", expand=True)
         c.bind("<Configure>", self.layout)
         c.bind("<Map>", self.redraw)

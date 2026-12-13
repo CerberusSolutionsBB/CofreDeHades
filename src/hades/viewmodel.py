@@ -273,8 +273,12 @@ def item_details(engine, item: dict) -> list[tuple[str, str]]:
     if local.get("last_access"):
         fields.append(("Último acesso pelo cofre", date(local["last_access"])))
     if "cipher_size" in blob:
-        fields.extend([("Tamanho criptografado", size(blob["cipher_size"])),
-                       ("Partes no Telegram", str(len(blob.get("parts", []))))])
+        fields.append(("Tamanho criptografado", size(blob["cipher_size"])))
+    parts = len(blob.get("parts", []))
+    if parts:
+        storage = ("Arquivo inteiro, sem divisão." if parts == 1 else
+                   f"Dividido em {parts} partes. O Cofre reúne todas ao baixar o arquivo.")
+        fields.append(("Como está guardado no Telegram", storage))
     if record.get("content_hash"):
         fields.append(("SHA-256 registrado", record["content_hash"]))
     return fields
