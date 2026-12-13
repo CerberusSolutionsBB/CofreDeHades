@@ -40,6 +40,9 @@ API_BASE = f"https://api.github.com/repos/{REPO}"
 RELEASES_LATEST_URL = f"{API_BASE}/releases/latest"
 TAGS_URL = f"{API_BASE}/tags?per_page=100"
 RELEASES_PAGE_URL = f"https://github.com/{REPO}/releases"
+# Alternativa sem a API (que tem limite de consultas por IP sem login):
+# o próprio protocolo do Git lista as tags do repositório público.
+REFS_URL = f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack"
 CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 REQUEST_TIMEOUT_SECONDS = 5
 
@@ -187,43 +190,101 @@ def _info_from_tags(data, current: tuple[int, int, int]) -> UpdateInfo | None:
     )
 
 
+def _fetch_refs() -> bytes:
+    request = urllib.request.Request(
+        REFS_URL,
+        headers={"User-Agent": f"CofreDeHades/{__version__} "
+                               "(+verificador-de-atualizacao)"},
+    )
+    try:
+        with urllib.request.urlopen(
+            request, timeout=REQUEST_TIMEOUT_SECONDS
+        ) as response:
+            return response.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise UpdateError(
+            f"não consegui listar as versões no GitHub ({exc})"
+        ) from exc
+
+
+def _info_from_refs(data, current: tuple[int, int, int]) -> UpdateInfo | None:
+    text = data.decode("utf-8", errors="ignore") \
+        if isinstance(data, (bytes, bytearray)) else str(data or "")
+    versions = []
+    for name in re.findall(r"refs/tags/(v\d+\.\d+\.\d+)(?![\w.-])", text):
+        parsed = parse_version(name)
+        if parsed is not None:
+            versions.append(parsed)
+    if not versions:
+        return None
+    latest = max(versions)
+    return UpdateInfo(
+        current=format_version(current),
+        latest=format_version(latest),
+        available=latest > current,
+        url=f"{RELEASES_PAGE_URL}/tag/v{format_version(latest)}",
+        source="tag",
+    )
+
+
 def check_for_update(current: str = __version__, fetch=None,
+                     fetch_refs=None,
                      system: str | None = None,
                      machine: str | None = None) -> UpdateInfo:
     """Consulta o GitHub e compara com a versão instalada.
 
-    ``fetch(url) -> (status, dados)`` é injetável para testes sem
-    rede. Levanta UpdateError se não der para verificar.
+    ``fetch(url) -> (status, dados)`` e ``fetch_refs() -> bytes`` são
+    injetáveis para testes sem rede. Levanta UpdateError se não der
+    para verificar de nenhum jeito.
     """
     current_parsed = parse_version(current)
     if current_parsed is None:
         raise UpdateError(f"versão instalada desconhecida: {current!r}")
     fetch = fetch or _fetch_json
+    fetch_refs = fetch_refs or _fetch_refs
     system = system or platform.system()
     machine = machine if machine is not None else platform.machine()
 
-    status, data = fetch(RELEASES_LATEST_URL)
-    if status == 200:
-        info = _info_from_release(data, current_parsed, system, machine)
+    api_error: UpdateError | None = None
+    try:
+        status, data = fetch(RELEASES_LATEST_URL)
+        if status == 200:
+            info = _info_from_release(data, current_parsed, system, machine)
+            if info is not None:
+                return info
+            # Release em formato inesperado: tenta pelas tags.
+        elif status != 404:
+            raise UpdateError(
+                "o GitHub respondeu com erro "
+                f"{status} ao verificar atualizações"
+                + (" (limite de consultas da API atingido)"
+                   if status in (403, 429) else "")
+            )
+        status, data = fetch(TAGS_URL)
+        if status != 200:
+            raise UpdateError(
+                "o GitHub respondeu com erro "
+                f"{status} ao verificar atualizações"
+                + (" (limite de consultas da API atingido)"
+                   if status in (403, 429) else "")
+            )
+        info = _info_from_tags(data, current_parsed)
         if info is not None:
             return info
-        # Release em formato inesperado: tenta pelas tags antes de desistir.
-    elif status != 404:
-        raise UpdateError(
-            f"o GitHub respondeu com erro {status} ao verificar atualizações"
-        )
+        api_error = UpdateError(
+            "não encontrei nenhuma versão publicada no GitHub do projeto")
+    except UpdateError as exc:
+        api_error = exc
 
-    status, data = fetch(TAGS_URL)
-    if status != 200:
-        raise UpdateError(
-            f"o GitHub respondeu com erro {status} ao verificar atualizações"
-        )
-    info = _info_from_tags(data, current_parsed)
-    if info is None:
-        raise UpdateError(
-            "não encontrei nenhuma versão publicada no GitHub do projeto"
-        )
-    return info
+    # API indisponível/limitada: lista as tags pelo protocolo do Git,
+    # que não tem o limite de consultas da API.
+    try:
+        info = _info_from_refs(fetch_refs(), current_parsed)
+    except UpdateError:
+        info = None
+    if info is not None:
+        return info
+    raise api_error or UpdateError("não deu para verificar atualizações")
 
 
 # ---------- estado local (cache diário + versão dispensada) ----------
@@ -279,7 +340,7 @@ def dismiss_version(version: str) -> None:
     save_state(state)
 
 
-def check_automatic(enabled: bool = True, fetch=None,
+def check_automatic(enabled: bool = True, fetch=None, fetch_refs=None,
                     current: str = __version__,
                     now: float | None = None) -> UpdateInfo | None:
     """Verificação automática: no máximo 1×/dia, silenciosa em erro.
@@ -295,7 +356,8 @@ def check_automatic(enabled: bool = True, fetch=None,
         return None
     record_check(now=now)
     try:
-        info = check_for_update(current=current, fetch=fetch)
+        info = check_for_update(
+            current=current, fetch=fetch, fetch_refs=fetch_refs)
     except UpdateError:
         return None
     if not info.available:

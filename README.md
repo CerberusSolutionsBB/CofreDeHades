@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.14.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.14.1 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -323,13 +323,14 @@ mesmo tempo, as duas versões são guardadas (cópia “(conflito …)”).
 
 Cada versão do Cofre de Hades é publicada no GitHub do projeto
 (<https://github.com/CerberusSolutionsBB/CofreDeHades>), sempre com a
-sua tag (`v0.14.0`, `v0.15.0`, …) e, quando houver executável pronto,
+sua tag (`v0.14.1`, `v0.15.0`, …) e, quando houver executável pronto,
 como anexo da Release daquela tag.
 
 O programa percebe que existe versão nova **perguntando ao GitHub**:
 ao abrir a interface gráfica, no máximo **uma vez por dia**, ele
 consulta a Release mais recente (ou, enquanto não houver Release
-publicada, a tag de versão mais recente) e compara com a versão
+publicada, a tag de versão mais recente; se a API do GitHub estiver
+limitada, lista as tags pelo protocolo do Git) e compara com a versão
 instalada. Se houver uma maior, aparece um aviso na janela — *“Nova
 versão disponível”* — com **Ver novidades** (abre a página da versão
 no navegador) e **Agora não** (não avisa de novo sobre aquela versão).

@@ -97,15 +97,33 @@ def test_tags_sem_versao_valida_erro_claro():
         "/tags": (200, [{"name": "nightly"}]),
     })
     with pytest.raises(updater.UpdateError):
-        updater.check_for_update(current="0.13.0", fetch=fetch)
+        updater.check_for_update(
+            current="0.13.0", fetch=fetch, fetch_refs=lambda: b"")
+
+
+def test_api_limitada_cai_para_refs_do_git():
+    fetch = fake_fetch({"releases/latest": (403, None)})
+    refs = (b"00a0abc123 refs/tags/v0.13.0\n"
+            b"00a0def456 refs/tags/v0.14.0^{}\n"
+            b"00a0ghi789 refs/tags/v0.15.0-rc1\n")
+    info = updater.check_for_update(
+        current="0.13.0", fetch=fetch, fetch_refs=lambda: refs)
+    assert info.available
+    assert info.latest == "0.14.0"
+    assert info.source == "tag"
 
 
 def test_erro_de_rede_vira_update_error():
     fetch = fake_fetch({
         "releases/latest": updater.UpdateError("sem rede"),
     })
+
+    def sem_refs():
+        raise updater.UpdateError("sem rede")
+
     with pytest.raises(updater.UpdateError):
-        updater.check_for_update(current="0.13.0", fetch=fetch)
+        updater.check_for_update(
+            current="0.13.0", fetch=fetch, fetch_refs=sem_refs)
 
 
 def test_asset_escolhido_pelo_sistema():
@@ -154,8 +172,12 @@ def test_automatico_desligado_e_silencioso_em_erro(estado_isolado):
     fetch_erro = fake_fetch({
         "releases/latest": updater.UpdateError("sem rede"),
     })
+
+    def sem_refs():
+        raise updater.UpdateError("sem rede")
+
     assert updater.check_automatic(
-        fetch=fetch_erro, current="0.13.0") is None
+        fetch=fetch_erro, fetch_refs=sem_refs, current="0.13.0") is None
 
 
 def test_dispensar_versao(estado_isolado):
