@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.13.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.14.0 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -6,7 +6,7 @@ nomes de arquivo, caminhos, estrutura de pastas e o registro de mudanças.
 Quem abrir o grupo no Telegram só vê arquivos com nome aleatório e texto
 ilegível.
 
-Na v0.13 você usa do jeito que preferir:
+Na v0.14 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
@@ -293,6 +293,8 @@ hades evict <caminho>     # libera espaço local SEM apagar do cofre
 hades cache               # limite, uso e estados do cache
 hades config cache-limit 10GB
 hades config part-size 32MiB
+hades update              # verifica se há versão nova (só avisa)
+hades config update-check off   # desliga a verificação automática
 hades status              # estado local, sem conectar
 hades logout              # apaga a sessão local do Telegram
 ```
@@ -316,6 +318,35 @@ Arquivos são enviados em **partes de 32 MiB** (configurável); um arquivo
 grande vira várias mensagens e o programa respeita o ritmo do Telegram
 (flood wait). Se o mesmo arquivo for editado nos dois computadores ao
 mesmo tempo, as duas versões são guardadas (cópia “(conflito …)”).
+
+## Atualizações
+
+Cada versão do Cofre de Hades é publicada no GitHub do projeto
+(<https://github.com/CerberusSolutionsBB/CofreDeHades>), sempre com a
+sua tag (`v0.14.0`, `v0.15.0`, …) e, quando houver executável pronto,
+como anexo da Release daquela tag.
+
+O programa percebe que existe versão nova **perguntando ao GitHub**:
+ao abrir a interface gráfica, no máximo **uma vez por dia**, ele
+consulta a Release mais recente (ou, enquanto não houver Release
+publicada, a tag de versão mais recente) e compara com a versão
+instalada. Se houver uma maior, aparece um aviso na janela — *“Nova
+versão disponível”* — com **Ver novidades** (abre a página da versão
+no navegador) e **Agora não** (não avisa de novo sobre aquela versão).
+
+- Verificar na hora: botão **Verificar atualizações** na interface
+  (ou no menu Visualizar) ou `hades update` no terminal. O comando
+  sai com código `0` se já estiver na mais recente, `3` se houver
+  atualização e `2` se não der para verificar.
+- Desligar a verificação automática: caixa “Verificar atualização ao
+  abrir” na interface ou `hades config update-check off`
+  (`on` religa). A verificação manual continua funcionando.
+- Sem rede, a verificação automática fica em silêncio e nunca trava
+  a abertura do programa.
+- **Baixar e instalar continua manual**, de propósito: o programa só
+  avisa e abre o link, nunca troca a própria versão sozinho no meio
+  de uma sincronização. Para atualizar pelo código-fonte:
+  `git pull` na pasta do projeto e `./install.sh` de novo.
 
 ## Como funciona (resumo)
 

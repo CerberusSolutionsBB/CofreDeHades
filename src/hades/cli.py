@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.13.0).
+"""Interface de linha de comando do Cofre de Hades (v0.14.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -33,7 +33,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, config as cfgmod, crypto, envelope, scanner, store
+from . import __version__, config as cfgmod, crypto, envelope, scanner, store, updater
 from .engine import Engine
 
 
@@ -931,10 +931,28 @@ def config_cmd(args: argparse.Namespace) -> int:
         print(f"  limite do cache    : "
               f"{cfgmod.format_size(cfg.cache_limit_bytes)}")
         print(f"  tamanho das partes : {cfgmod.format_size(cfg.part_size)}")
+        print("  verificar atualização: "
+              + ("ligado (1× por dia, só avisa)"
+                 if cfg.update_check_enabled else "desligado"))
         print("\nPara mudar:")
         print("  hades config cache-limit 10GB")
         print("  hades config cache-limit 500MB")
         print("  hades config part-size 32MiB")
+        print("  hades config update-check off   (ou on)")
+        print("\nVerificar agora: hades update")
+        return 0
+    if args.key == "update-check":
+        choice = (args.value or "").strip().lower()
+        if choice in ("on", "ligado", "sim", "s", "true", "1"):
+            cfg.update_check_enabled = True
+        elif choice in ("off", "desligado", "não", "nao", "n", "false", "0"):
+            cfg.update_check_enabled = False
+        else:
+            print("erro: use `hades config update-check on` ou `off`")
+            return 2
+        cfgmod.save_config(cfg)
+        print("verificação automática de atualização: "
+              + ("ligada" if cfg.update_check_enabled else "desligada"))
         return 0
     try:
         value = cfgmod.parse_size(args.value or "")
@@ -958,6 +976,42 @@ def config_cmd(args: argparse.Namespace) -> int:
         return 0
     print(f"erro: configuração desconhecida: {args.key}")
     return 2
+
+
+def update_cmd() -> int:
+    """Verifica agora se há versão nova no GitHub.
+
+    Código de saída: 0 = já está na mais recente; 3 = há atualização
+    disponível; 2 = não deu para verificar.
+    """
+    print(f"Cofre de Hades v{__version__} — verificando atualizações…")
+    try:
+        info = updater.check_for_update()
+    except updater.UpdateError as exc:
+        print(f"Não deu para verificar: {exc}.")
+        print(f"Você pode olhar manualmente em {updater.RELEASES_PAGE_URL}")
+        return 2
+    updater.record_check()
+    if not info.available:
+        if updater.parse_version(info.latest) < \
+                updater.parse_version(info.current):
+            print(f"A sua versão (v{info.current}) é mais nova que a "
+                  f"publicada no GitHub (v{info.latest}).")
+        else:
+            print(f"Você já está na versão mais recente (v{info.latest}).")
+        return 0
+    print(f"Nova versão disponível: v{info.latest} "
+          f"(você está na v{info.current}).")
+    if info.notes:
+        print("\nNovidades:")
+        print(info.notes)
+    print(f"\nBaixe em: {info.url}")
+    if info.asset_name and info.asset_url:
+        print(f"Arquivo para este computador: {info.asset_name}")
+        print(f"  {info.asset_url}")
+    print("Baixar e instalar continua manual: o programa só avisa, "
+          "nunca troca a versão sozinho.")
+    return 3
 
 
 def status_cmd() -> int:
@@ -1081,10 +1135,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     config = sub.add_parser("config", help="mostra/muda configurações")
     config.add_argument("key", nargs="?",
-                        choices=["cache-limit", "part-size"],
-                        help="cache-limit ou part-size")
+                        choices=["cache-limit", "part-size", "update-check"],
+                        help="cache-limit, part-size ou update-check")
     config.add_argument("value", nargs="?",
-                        help="valor, ex.: 10GB, 500MB, 32MiB")
+                        help="valor, ex.: 10GB, 500MB, 32MiB, on, off")
+
+    sub.add_parser(
+        "update",
+        help="verifica se há versão nova no GitHub (só avisa; "
+             "baixar/instalar é manual)")
 
     gui = sub.add_parser("gui", parents=[common], help="abre a interface gráfica")
     gui.add_argument("--background", action="store_true",
@@ -1116,6 +1175,8 @@ def main(argv: list[str] | None = None) -> int:
         return logout_cmd()
     if args.command == "config":
         return config_cmd(args)
+    if args.command == "update":
+        return update_cmd()
     if args.command == "gui":
         if sys.platform == "darwin" and "hades_app" not in sys._xoptions:
             from .mac_app import executable

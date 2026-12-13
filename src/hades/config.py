@@ -141,6 +141,10 @@ class Config:
     # Pasta interna onde os arquivos baixados (cache) ficam de verdade.
     # Vazio = padrão em data_dir()/cache-files.
     cache_dir: str = ""
+    # Verificação automática de atualização (1×/dia, só avisa;
+    # baixar/instalar continua manual). `hades config update-check off`
+    # desliga; `hades update` verifica na hora mesmo desligado.
+    update_check_enabled: bool = True
 
     @property
     def sync_path(self) -> Path:

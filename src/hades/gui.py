@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.13.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.14.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -23,9 +23,10 @@ import platform
 import queue
 from types import SimpleNamespace
 import threading
+import webbrowser
 from pathlib import Path
 
-from . import __version__, desktop, viewmodel as vm
+from . import __version__, config as cfgmod, desktop, updater, viewmodel as vm
 from .imports import import_files
 from .background import SYNC_INTERVAL_MS, sign_out, synchronize
 from datetime import datetime
@@ -260,6 +261,23 @@ def run_gui(args) -> int:
     trash_button.pack(fill="x", pady=(6, 1))
     ttk.Button(panel, text="⚙    Configurações", style="Nav.TButton",
                command=lambda: recycle.open(settings=True)).pack(fill="x")
+    ttk.Button(panel, text="⬆    Verificar atualizações", style="Nav.TButton",
+               command=lambda: start_update_check(manual=True)).pack(fill="x")
+    update_auto_var = tk.BooleanVar(
+        value=cfgmod.load_config().update_check_enabled)
+
+    def toggle_update_auto():
+        cfg = cfgmod.load_config()
+        cfg.update_check_enabled = bool(update_auto_var.get())
+        cfgmod.save_config(cfg)
+        set_status("Verificação automática de atualização "
+                   + ("ligada (1 vez por dia, só avisa)."
+                      if cfg.update_check_enabled else "desligada."))
+
+    ttk.Checkbutton(panel, text="Verificar atualização ao abrir",
+                    variable=update_auto_var, style="Nav.TCheckbutton",
+                    command=toggle_update_auto).pack(
+        fill="x", anchor="w", padx=6, pady=(2, 0))
     ttk.Separator(panel).pack(fill="x", pady=8)
     header = ttk.Frame(root, padding=(20, 16))
     header.pack(fill="x")
@@ -291,6 +309,20 @@ def run_gui(args) -> int:
     folder_button = add_button(header, "nova_pasta", "Nova pasta",
                                lambda: do_new_folder(), "Icon.TButton")
     folder_button.pack(side="right", padx=6)
+
+    # Aviso de atualização: escondido até haver versão nova. Ícone +
+    # texto (nunca só cor), botões com rótulo claro e alcançáveis por
+    # teclado; "Agora não" dispensa aquela versão.
+    update_banner = ttk.Frame(root, style="Update.TFrame", padding=(20, 10))
+    update_var = tk.StringVar()
+    ttk.Button(update_banner, text="Agora não",
+               command=lambda: dismiss_update()).pack(side="right")
+    ttk.Button(update_banner, text="⬆  Ver novidades",
+               command=lambda: open_update_page()).pack(
+        side="right", padx=(0, 8))
+    ttk.Label(update_banner, textvariable=update_var,
+              style="Update.TLabel", anchor="w").pack(
+        side="left", fill="x", expand=True)
 
     footer = ttk.Frame(root, padding=(20, 10))
     footer.pack(side="bottom", fill="x")
@@ -505,6 +537,65 @@ def run_gui(args) -> int:
     # ---------- operações ----------
     def set_status(text: str) -> None:
         status_var.set(text)
+
+    # ---------- verificador de atualização ----------
+    pending_update: list = [None]
+
+    def show_update(info) -> None:
+        pending_update[0] = info
+        update_var.set(
+            f"⬆  Nova versão disponível: v{info.latest} "
+            f"(você está na v{info.current}).")
+        if not update_banner.winfo_manager():
+            update_banner.pack(fill="x", after=header)
+        set_status(f"Nova versão do Cofre de Hades disponível: "
+                   f"v{info.latest}. Use o botão Ver novidades.")
+
+    def open_update_page() -> None:
+        info = pending_update[0]
+        webbrowser.open(info.url if info else updater.RELEASES_PAGE_URL)
+        set_status("Página da nova versão aberta no navegador.")
+
+    def dismiss_update() -> None:
+        info = pending_update[0]
+        if info is not None:
+            updater.dismiss_version(info.latest)
+            set_status(f"Tudo bem: não aviso de novo sobre a v{info.latest}.")
+        pending_update[0] = None
+        update_banner.pack_forget()
+
+    def start_update_check(manual: bool = False) -> None:
+        if manual:
+            set_status("Verificando atualizações no GitHub…")
+
+        def work() -> None:
+            try:
+                if manual:
+                    info = updater.check_for_update()
+                    updater.record_check()
+                else:
+                    info = updater.check_automatic(
+                        enabled=bool(update_auto_var.get()))
+            except updater.UpdateError as exc:
+                if manual:
+                    root.after(0, lambda: set_status(
+                        f"Não deu para verificar atualizações: {exc}"))
+                return
+            except Exception:  # verificação nunca pode quebrar a janela
+                if manual:
+                    root.after(0, lambda: set_status(
+                        "Não deu para verificar atualizações agora."))
+                return
+            if info is None:
+                return
+            if info.available:
+                root.after(0, lambda: show_update(info))
+            elif manual:
+                root.after(0, lambda: set_status(
+                    f"Você já está na versão mais recente (v{info.latest})."))
+
+        threading.Thread(target=work, daemon=True,
+                         name="verificar-atualizacao").start()
 
     def set_busy(value: bool, text: str = "") -> None:
         busy[0] = value
@@ -868,6 +959,9 @@ def run_gui(args) -> int:
     view.add_command(label="Alternar tema claro e escuro", command=toggle_theme)
     view.add_separator()
     view.add_command(label="Atalhos de teclado", command=show_shortcuts, accelerator="F1")
+    view.add_separator()
+    view.add_command(label="Verificar atualizações",
+                     command=lambda: start_update_check(manual=True))
 
 
     thumb = tk.PhotoImage(width=8, height=8)
@@ -920,6 +1014,11 @@ def run_gui(args) -> int:
                             lightcolor=edge, darkcolor=edge)
             style.map(scrollbar, background=[("active", theme["suave"])])
         style.configure("Nav.TButton", background=tint, anchor="w", borderwidth=0, padding=(10, 4))
+        style.configure("Nav.TCheckbutton", background=tint, anchor="w", padding=(10, 4))
+        style.map("Nav.TCheckbutton", background=[("active", bg)],
+                  foreground=[("active", accent)])
+        style.configure("Update.TFrame", background=tint)
+        style.configure("Update.TLabel", background=tint, font=font(True))
         style.configure("Active.TButton", background=bg, foreground=accent, anchor="w",
                         borderwidth=0, font=font(True), padding=(10, 4))
         style.configure("Panel.TFrame", background=tint)
@@ -1287,6 +1386,9 @@ def run_gui(args) -> int:
     set_status("Arraste arquivos ou pastas para o cofre ou use o botão direito para ver opções.")
     focus_files()
     root.after(120, poll_done)
+    # Verificação automática de atualização: em segundo plano, no
+    # máximo 1×/dia, silenciosa se não houver rede ou versão nova.
+    root.after(1500, lambda: start_update_check(manual=False))
     log("interface gráfica aberta")
     root.mainloop()
     return 0
