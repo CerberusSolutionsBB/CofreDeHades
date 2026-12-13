@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.9.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.10.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -361,6 +361,15 @@ def run_gui(args) -> int:
     ttk.Label(bar, textvariable=search_info_var, style="Muted.TLabel").pack(side="left")
     tree_frame = ttk.Frame(main)
     tree_frame.pack(fill="both", expand=True)
+    inspector = ttk.Frame(tree_frame, style="Panel.TFrame", padding=(12, 14))
+    ttk.Label(inspector, text="Informações", style="Brand.TLabel").pack(anchor="w", pady=(0, 12))
+    info_text = tk.Text(inspector, wrap="word", width=30, height=5, relief="flat",
+                        highlightthickness=0, state="disabled", exportselection=False)
+    info_scroll = ttk.Scrollbar(inspector, command=info_text.yview)
+    info_text.configure(yscrollcommand=info_scroll.set)
+    info_scroll.pack(side="right", fill="y")
+    info_text.pack(fill="both", expand=True)
+    details_visible = tk.BooleanVar(value=True)
     listing = ttk.Frame(tree_frame)
     tree = ttk.Treeview(listing, columns=("nome", "estado", "tamanho"),
                         show="headings", selectmode="browse", height=5)
@@ -378,6 +387,38 @@ def run_gui(args) -> int:
     grid = FileGrid(tree_frame, tree, rows, engine.sync_dir)
     grid.pack(fill="both", expand=True)
     mode = tk.StringVar(value="grid")
+
+    pending_details = None
+
+    def render_details():
+        nonlocal pending_details
+        pending_details = None
+        if not details_visible.get():
+            return
+        entry = rows.get(next(iter(tree.selection()), ""))
+        info_text.configure(state="normal")
+        info_text.delete("1.0", "end")
+        if entry:
+            info_text.insert("end", entry["name"].rstrip("/") + "\n", "name")
+            for label, value in vm.item_details(engine, entry):
+                info_text.insert("end", label + "\n", "key")
+                info_text.insert("end", value + "\n", "value")
+        else:
+            info_text.insert("end", "Selecione um arquivo ou uma pasta.")
+        info_text.configure(state="disabled")
+        info_text.yview_moveto(0)
+
+    def toggle_details():
+        if details_visible.get():
+            active = grid if mode.get() == "grid" else listing
+            inspector.pack(side="right", fill="y", padx=(12, 0), before=active)
+            render_details()
+        else:
+            inspector.pack_forget()
+
+    ttk.Checkbutton(search, text="Informações", variable=details_visible,
+                    command=toggle_details).pack(side="right", padx=6)
+    toggle_details()
 
     def focus_files():
         (grid.canvas if mode.get() == "grid" else tree).focus_set()
@@ -424,6 +465,10 @@ def run_gui(args) -> int:
         side="bottom", anchor="w", pady=(12, 0))
 
     def update_selection(*_):
+        nonlocal pending_details
+        if pending_details:
+            root.after_cancel(pending_details)
+        pending_details = root.after(70, render_details)
         grid.redraw()
         entry = rows.get(next(iter(tree.selection()), ""))
         state = entry["state"] if entry else ""
@@ -734,6 +779,11 @@ def run_gui(args) -> int:
         style.configure(".", background=bg, foreground=fg, font=font(),
                         bordercolor=edge, lightcolor=bg, darkcolor=bg)
         grid.appearance(font(), dark, accent, fg, bg)
+        info_text.configure(background=tint, foreground=fg, font=font(),
+                            width=max(18, 310 // size))
+        info_text.tag_configure("name", font=font(True, 3), spacing3=6)
+        info_text.tag_configure("key", font=font(True), foreground=accent, spacing1=10)
+        info_text.tag_configure("value", spacing1=2, spacing3=4)
         style.configure("Brand.TLabel", background=tint, font=font(True, 7))
         style.configure("Nav.TButton", background=tint, anchor="w", borderwidth=0, padding=(10, 4))
         style.configure("Active.TButton", background=bg, foreground=accent, anchor="w",

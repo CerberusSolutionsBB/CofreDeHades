@@ -394,3 +394,27 @@ def test_finder_merge_keeps_original_and_skips_symlink(tmp_path):
     assert saved == 1 and len(errors) == 2
     assert (cache / "Fotos/b.jpg").read_bytes() == b"new"
     assert run(engine.materialize("Fotos/a.jpg")).read_bytes() == b"original"
+
+
+def test_item_details_offline_and_cloud(tmp_path):
+    _, _, _, _, engine, cache = seed(tmp_path, {
+        "docs/local.pdf": b"abcd", "docs/arquivos/remoto.txt": b"abc",
+    })
+    run(engine.pin("docs/local.pdf"))
+    run(engine.mkdir("docs/vazia"))
+    items = {item["path"]: item for item in engine.list_entries(recursive=True)}
+    local = dict(vm.item_details(engine, items["docs/local.pdf"]))
+    assert local["Neste computador"] == "Sim"
+    assert local["Formato"] == "PDF"
+    assert local["Tamanho local"] == "4 B"
+    assert local["Fixado para uso offline"] == "Sim"
+    assert len(local["SHA-256 registrado"]) == 64
+    remote = dict(vm.item_details(engine, items["docs/arquivos/remoto.txt"]))
+    assert remote["Neste computador"] == "Não"
+    assert "Local no computador" not in remote
+    folder = dict(vm.item_details(engine, items["docs"]))
+    assert folder["Tamanho total"] == "7 B"
+    assert folder["Tamanho das cópias locais"] == "4 B"
+    assert folder["Subpastas"] == "2"
+    assert folder["Somente na nuvem"] == "1"
+    assert not (cache / "docs/arquivos/remoto.txt").exists()

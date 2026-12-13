@@ -214,3 +214,67 @@ def file_group(name: str) -> str:
                   "ppt", "pptx", "odt", "ods", "odp", "pages", "numbers", "md"):
         return "docs"
     return "other"
+
+
+def item_details(engine, item: dict) -> list[tuple[str, str]]:
+    """Informações da seleção sem materializar arquivos ou tocar o último acesso."""
+    from datetime import datetime
+    from pathlib import Path
+
+    def size(n):
+        exact = format(n, ",").replace(",", ".")
+        return format_size(n) if n < 1024 else f"{format_size(n)} ({exact} bytes)"
+
+    def date(timestamp):
+        return datetime.fromtimestamp(timestamp).strftime("%d/%m/%Y às %H:%M")
+
+    path = item["path"]
+    fields = [("Caminho no cofre", "/" + path)]
+    if item["is_dir"]:
+        children = engine.list_entries(path, recursive=True)
+        files = [e for e in children if not e["is_dir"]]
+        available = [e for e in files if e["state"] != "cloud"]
+        total = sum(e["size"] for e in files)
+        local_bytes = sum(engine.state["local"].get(e["path"], {}).get(
+            "cached_size", e["size"]) for e in available)
+        fields.extend([
+            ("Tamanho total", size(total)),
+            ("Neste computador", f"{len(available)} de {len(files)} arquivos"),
+            ("Tamanho das cópias locais", size(local_bytes)),
+            ("Somente na nuvem", str(len(files) - len(available))),
+            ("Arquivos fixados", str(sum(e["state"] == "pinned" for e in files))),
+            ("Subpastas", str(len(children) - len(files))),
+        ])
+        return fields
+
+    record = engine.file_record(path) or {}
+    local = engine.state["local"].get(path, {})
+    blob = engine.state["blobs"].get(record.get("blob_id"), {})
+    target = engine.sync_dir / path
+    present = target.is_file()
+    fields.extend([
+        ("Disponibilidade", state_label(item["state"])),
+        ("Tamanho", size(item["size"])),
+        ("Neste computador", "Sim" if present else "Não"),
+        ("Formato", Path(path).suffix[1:].upper() or "Sem extensão"),
+        ("Fixado para uso offline", "Sim" if local.get("pinned") else "Não"),
+    ])
+    if record.get("mtime"):
+        fields.append(("Modificação registrada", date(record["mtime"])))
+    if present:
+        try:
+            stat = target.stat()
+        except OSError:
+            pass
+        else:
+            fields.extend([("Tamanho local", size(stat.st_size)),
+                           ("Modificação local", date(stat.st_mtime)),
+                           ("Local no computador", str(target))])
+    if local.get("last_access"):
+        fields.append(("Último acesso pelo cofre", date(local["last_access"])))
+    if "cipher_size" in blob:
+        fields.extend([("Tamanho criptografado", size(blob["cipher_size"])),
+                       ("Partes no Telegram", str(len(blob.get("parts", []))))])
+    if record.get("content_hash"):
+        fields.append(("SHA-256 registrado", record["content_hash"]))
+    return fields
