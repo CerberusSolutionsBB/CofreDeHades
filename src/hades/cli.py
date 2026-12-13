@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.11.0).
+"""Interface de linha de comando do Cofre de Hades (v0.12.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -300,14 +300,13 @@ class IncorrectVaultPassword(RuntimeError):
 @asynccontextmanager
 async def open_engine(args: argparse.Namespace, quiet: bool = False,
                       vault_password: str | None = None,
-                      interactive: bool = True):
+                      interactive: bool = True, access=None):
     """Login (QR se preciso) + cofre aberto + sincronização de metadados.
 
     A sincronização inicial envia alterações locais e registra arquivos
     remotos como só-na-nuvem, sem baixar conteúdo automaticamente.
     Com interactive=False (GUI/montagem), nada é perguntado no terminal:
-    primeira configuração e confirmações continuam sendo feitas pelo
-    comando `hades`, e a senha vem de quem chamou.
+    a GUI usa o assistente de acesso e a montagem recebe uma senha.
     """
     from telethon import TelegramClient
 
@@ -319,7 +318,9 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False,
     cfg = cfgmod.load_config()
     if getattr(args, "sync_dir", None):
         cfg.cache_dir = args.sync_dir
-    if not cfg.has_api_credentials:
+    if access and (access.edit_credentials or not cfg.has_api_credentials):
+        await access.credentials(cfg)
+    elif not cfg.has_api_credentials:
         if not interactive:
             raise RuntimeError(
                 "Primeira configuração pendente: rode `hades` no "
@@ -338,48 +339,57 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False,
         system_version=platform.system(),
         app_version=__version__,
     )
-    await client.connect()
-    cfgmod.protect_session_files()
     try:
+        await asyncio.wait_for(client.connect(), timeout=45)
+        cfgmod.protect_session_files()
         if not await client.is_user_authorized():
-            if not interactive:
+            if access:
+                await access.authorize(client)
+            elif not interactive:
                 raise RuntimeError(
                     "Login pendente: rode `hades` no terminal para ler "
                     "o QR code com a conta dedicada."
                 )
-            if not await qr_login_flow(client):
+            elif not await qr_login_flow(client):
                 raise SystemExit(2)
             cfgmod.protect_session_files()
         me = await client.get_me()
+        gateway = TelegramGateway(client, log=say)
         name = " ".join(
             part for part in [me.first_name, me.last_name] if part
         ) or "(sem nome)"
         username = f"@{me.username}" if me.username else "(sem @username)"
         say(f"conta conectada: {name} {username}")
+        if access and cfg.group_id:
+            previous = await gateway.find_group()
+            if previous is None or int(previous.id) != cfg.group_id:
+                await access.change_account(client)
         if cfg.account_id != me.id:
-            if not interactive:
-                raise RuntimeError(
-                    "Confirmação da conta dedicada pendente: rode "
-                    "`hades` no terminal uma vez."
-                )
-            print(
-                "Antes de criar qualquer coisa, confirme: esta é a conta "
-                "DEDICADA ao Cofre de Hades (não a sua conta pessoal)?"
-            )
-            if not ask_yes_no("É a conta dedicada?"):
+            if access:
+                await access.confirm(client, name, username)
+            else:
+                if not interactive:
+                    raise RuntimeError(
+                        "Confirmação da conta dedicada pendente: rode "
+                        "`hades` no terminal uma vez."
+                    )
                 print(
-                    "Nada foi criado. Troque para a conta dedicada no app "
-                    "do Telegram do celular e rode `hades` de novo."
+                    "Antes de criar qualquer coisa, confirme: esta é a conta "
+                    "DEDICADA ao Cofre de Hades (não a sua conta pessoal)?"
                 )
-                if ask_yes_no("Apagar a sessão local deste login agora?"):
-                    removed = cfgmod.delete_session_files()
-                    print(f"sessão local apagada ({removed} arquivo(s)).")
-                raise SystemExit(2)
+                if not ask_yes_no("É a conta dedicada?"):
+                    print(
+                        "Nada foi criado. Troque para a conta dedicada no app "
+                        "do Telegram do celular e rode `hades` de novo."
+                    )
+                    if ask_yes_no("Apagar a sessão local deste login agora?"):
+                        removed = cfgmod.delete_session_files()
+                        print(f"sessão local apagada ({removed} arquivo(s)).")
+                    raise SystemExit(2)
             cfg.account_id = me.id
             cfgmod.save_config(cfg)
 
-        gateway = TelegramGateway(client, log=say)
-        group = await gateway.ensure_group()
+        group = gateway.group or await gateway.ensure_group()
         system_topic_id = await gateway.ensure_system_topic()
         cfg.group_id = int(group.id)
         cfg.system_topic_id = int(system_topic_id)
@@ -388,7 +398,17 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False,
 
         header = await find_vault_header(gateway)
         vault_is_new = header is None
-        if vault_is_new:
+        if access:
+            if vault_is_new:
+                if cfgmod.index_path().exists():
+                    raise RuntimeError("O cofre anterior não foi encontrado. Confira a conta e a conexão.")
+                local_files = scanner.scan(sync_dir, log=say)
+                if local_files:
+                    await access.ask("import", count=len(local_files))
+                master_key = await access.create(gateway)
+            else:
+                master_key = await access.unlock(header)
+        elif vault_is_new:
             if not interactive:
                 raise RuntimeError(
                     "O cofre ainda não foi criado: rode `hades` no "
@@ -440,7 +460,7 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False,
         if not vault_is_new and not state.get("files"):
             await engine.rebuild_from_remote()
 
-        if vault_is_new and getattr(args, "command", None) in (None, "run"):
+        if vault_is_new and not access and getattr(args, "command", None) in (None, "run"):
             local = scanner.scan(sync_dir, log=say)
             if local:
                 total = sum(f.size for f in local.values())

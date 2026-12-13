@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.11.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.12.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -29,8 +29,7 @@ from . import __version__, desktop, viewmodel as vm
 from .imports import import_files
 from .background import SYNC_INTERVAL_MS, sign_out, synchronize
 from datetime import datetime
-from .cli import (IncorrectVaultPassword, log, open_engine,
-                  open_with_default_app)
+from .cli import IncorrectVaultPassword, log, open_engine, open_with_default_app
 
 
 def tkinter_missing_message() -> str:
@@ -54,7 +53,10 @@ def tkinter_missing_message() -> str:
 class EngineThread:
     """Loop asyncio próprio mantendo a conexão; a janela nunca congela."""
 
-    def __init__(self, args, password: str):
+    def __init__(self, args, password: str | None, access=None):
+        self.access = access
+        self._opening = None
+        self._cancelled = threading.Event()
         self.args = args
         self.password = password
         self.loop = asyncio.new_event_loop()
@@ -71,13 +73,16 @@ class EngineThread:
 
         async def enter() -> None:
             self._context = open_engine(
-                self.args, vault_password=self.password, interactive=False
+                self.args, vault_password=self.password, interactive=False, access=self.access
             )
             self.engine, self.cfg, self.sync_dir, _ = \
                 await self._context.__aenter__()
 
         try:
-            self.loop.run_until_complete(asyncio.wait_for(enter(), 180))
+            self._opening = self.loop.create_task(enter())
+            if self._cancelled.is_set():
+                self._opening.cancel()
+            self.loop.run_until_complete(self._opening)
         except BaseException as exc:  # noqa: BLE001 - mostrado na janela
             self.error = exc
             self.loop.close()
@@ -94,6 +99,11 @@ class EngineThread:
 
     def start(self) -> None:
         self._thread.start()
+
+    def cancel_access(self):
+        self._cancelled.set()
+        if not self._ready.is_set() and self._opening and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self._opening.cancel)
 
     def ready(self) -> bool:
         return self._ready.is_set()
@@ -197,82 +207,8 @@ def run_gui(args) -> int:
             root.destroy()
             return 0
 
-    dialog = tk.Toplevel(root)
-    dialog.withdraw()
-    dialog.title(f"Abrir o Cofre de Hades — v{__version__}")
-    dialog.resizable(False, False)
-    card = ttk.Frame(dialog, padding=30)
-    card.pack(fill="both", expand=True)
-    ttk.Label(card, text="Cofre de Hades", font=font(True, 12)).pack(anchor="w")
-    ttk.Label(card, text="Desbloqueie o cofre para acessar seus arquivos.",
-              font=font()).pack(anchor="w", pady=(4, 24))
-    ttk.Label(card, text="Senha do cofre", font=font(True)).pack(anchor="w")
-    password_entry = ttk.Entry(card, show="•", font=font(False, 3), width=34)
-    password_entry.pack(fill="x", pady=(6, 0), ipady=4)
-    feedback = ttk.Label(card, text="", width=40, font=font())
-    feedback.pack(fill="x", pady=(5, 12))
-    buttons = ttk.Frame(card)
-    buttons.pack(fill="x")
-
-    def check_unlock() -> None:
-        nonlocal worker
-        if not worker.ready():
-            dialog.after(80, check_unlock)
-            return
-        error = worker.error
-        if error is None:
-            dialog.destroy()
-            return
-        worker = None
-        password_entry.configure(state="normal")
-        unlock.configure(state="normal")
-        if isinstance(error, IncorrectVaultPassword):
-            feedback.configure(text="Senha incorreta. Tente novamente.", foreground="#dc5555")
-        else:
-            feedback.configure(text="")
-            messagebox.showerror("Não consegui abrir o cofre",
-                                 str(error) or "Tempo de conexão esgotado.", parent=dialog)
-        password_entry.focus_force()
-
-    def confirm_password() -> None:
-        nonlocal worker
-        if worker is not None:
-            return
-        password = password_entry.get()
-        if not password:
-            feedback.configure(text="Digite a senha do cofre.", foreground="#dc5555")
-            password_entry.focus_set()
-            return
-        password_entry.delete(0, "end")
-        password_entry.configure(state="disabled")
-        unlock.configure(state="disabled")
-        feedback.configure(text="Desbloqueando…", foreground="")
-        worker = EngineThread(args, password)
-        worker.start()
-        dialog.after(80, check_unlock)
-
-    def cancel_password() -> None:
-        nonlocal worker
-        worker = None
-        dialog.destroy()
-
-    unlock = ttk.Button(buttons, text="Desbloquear", default="active",
-                        command=confirm_password)
-    unlock.pack(side="right")
-    ttk.Button(buttons, text="Cancelar", command=cancel_password).pack(side="right", padx=8)
-    dialog.protocol("WM_DELETE_WINDOW", cancel_password)
-    dialog.bind("<Return>", lambda _e: confirm_password())
-    dialog.bind("<Escape>", lambda _e: cancel_password())
-    dialog.update_idletasks()
-    x = max(0, (dialog.winfo_screenwidth() - dialog.winfo_reqwidth()) // 2)
-    y = max(0, (dialog.winfo_screenheight() - dialog.winfo_reqheight()) // 2)
-    dialog.geometry(f"+{x}+{y}")
-    dialog.deiconify()
-    dialog.wait_visibility()
-    dialog.lift()
-    dialog.grab_set()
-    password_entry.focus_force()
-    root.wait_window(dialog)
+    from .onboarding import run_access
+    worker = run_access(root, args, EngineThread, font, __version__)
     if worker is None:
         root.destroy()
         return 0
@@ -1242,7 +1178,7 @@ def run_gui(args) -> int:
             "Sair do Telegram e encerrar?",
             "A sessão do Telegram neste computador será encerrada. "
             "Arquivos do cofre e cópias locais serão mantidos. "
-            "Para entrar novamente, execute hades no Terminal e leia o QR Code.",
+            "Para entrar novamente, abra o Cofre e leia o QR Code pelo Telegram.",
             default="no", parent=root,
         )
         set_busy(False)

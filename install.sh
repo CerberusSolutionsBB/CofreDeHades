@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador do Cofre de Hades (v0.11.0 — interface gráfica e pasta montada) para Linux e macOS.
+# Instalador do Cofre de Hades (v0.12.0 — interface gráfica e pasta montada) para Linux e macOS.
 # Cria um ambiente virtual isolado e um atalho `hades` em ~/.local/bin.
 set -euo pipefail
 
@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="${HOME}/.local/share/cofre-de-hades/venv"
 BIN_DIR="${HOME}/.local/bin"
 
-echo "== Cofre de Hades — instalação (v0.11.0 — interface gráfica e pasta montada) =="
+echo "== Cofre de Hades — instalação (v0.12.0 — interface gráfica e pasta montada) =="
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Erro: python3 não encontrado."
@@ -103,7 +103,7 @@ esac
 echo
 echo "Instalação concluída. Próximos passos:"
 echo "  1. Tenha em mãos a conta DEDICADA do Telegram no celular."
-echo "  2. Rode:  hades"
+echo "  2. Abra Cofre de Hades pelo menu de aplicativos ou rode hades gui."
 echo "  3. Na primeira vez, o programa explica como criar o api_id/api_hash"
 echo "     em my.telegram.org, mostra um QR code para ler com o celular"
 echo "     (Configurações > Dispositivos > Conectar dispositivo) e pede a"

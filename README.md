@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.11.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.12.0 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -6,7 +6,7 @@ nomes de arquivo, caminhos, estrutura de pastas e o registro de mudanças.
 Quem abrir o grupo no Telegram só vê arquivos com nome aleatório e texto
 ilegível.
 
-Na v0.11 você usa do jeito que preferir:
+Na v0.12 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
@@ -58,25 +58,28 @@ o suporte à pasta montada), cria o atalho `~/.local/bin/hades` e, no
 Linux, um item **Cofre de Hades** no menu de aplicativos que abre a
 interface gráfica. A instalação precisa de internet.
 
-## Primeira execução
+## Primeiro acesso e retorno após sair da conta
 
-```bash
-hades
-```
+Abra **Cofre de Hades** pelo menu de aplicativos. O botão **Como entrar?**
+mostra o passo a passo sem precisar abrir o Terminal.
 
-Na primeira vez, o programa guia você: criar `api_id`/`api_hash` em
-my.telegram.org com a conta dedicada (uma única vez), ler o QR code com o
-celular (Configurações > Dispositivos > Conectar dispositivo), confirmar
-a conta dedicada e definir a **senha do cofre**, guardando o **kit de
-recuperação** fora do computador.
+1. No primeiro acesso, clique em **Abrir my.telegram.org** e entre com o
+   número da conta dedicada. Acesse **API development tools**, crie um
+   aplicativo Desktop ou use o que já cadastrou. Copie **App api_id** e
+   **App api_hash** para a janela do Cofre. O programa salva esses dados
+   localmente em `~/.config/cofre-de-hades/config.json` com permissão 0600.
+2. No Telegram do celular, abra **Configurações → Dispositivos → Conectar
+   dispositivo** e leia o QR Code da janela. Ele se renova ao expirar.
+   Digite a senha de duas etapas do Telegram caso solicitada.
+3. Confirme a conta dedicada. Para um cofre novo, crie a senha e guarde
+   o kit de recuperação fora do computador antes de confirmar. Para um
+   cofre existente, informe sua senha ou use o kit.
+4. Enquanto o Telegram permanecer conectado, basta a senha do cofre.
+   Após **Sair do Telegram e encerrar**, reabra o programa e repita o
+   login pelo QR Code. O cadastro do aplicativo fica salvo.
 
-> ⚠️ **Sem a senha do cofre e sem o kit de recuperação, ninguém recupera
-> os arquivos** — nem o Telegram. Nunca envie senhas, códigos ou o kit
-> por chat para ninguém.
-
-Depois dessa primeira vez, use `hades gui` ou `hades mount` no dia a dia.
-No segundo computador, instale e rode `hades` do mesmo jeito (mesma conta
-dedicada, mesma senha): ele reconhece o cofre e mostra tudo sem baixar.
+Nunca compartilhe credenciais, QR Code, senha ou kit de recuperação.
+Sem a senha e sem o kit, o acesso ao conteúdo não pode ser recuperado.
 
 ### Vindo da v0.2: a pasta antiga
 
@@ -185,7 +188,7 @@ ou **Sessão** na janela.
 - **Encerrar o Cofre** (⌘Q no Mac) para o aplicativo após a operação em curso.
   No próximo uso, a senha do cofre será solicitada e o login será preservado.
 - **Sair do Telegram e encerrar** pede confirmação e desconecta esta instalação.
-  Execute `hades` no Terminal para entrar de novo pelo QR Code. As cópias
+  Reabra o programa para entrar de novo pelo QR Code. As cópias
   locais permanecem no computador.
 - **Sincronizar agora** antecipa a próxima verificação.
 
@@ -362,9 +365,9 @@ aproximado e horários. Conteúdo, nomes e estrutura, não.
   mensagem de erro traz os comandos. Confira também se a pasta de
   montagem está vazia e se nenhum programa está usando arquivos dela ao
   desmontar.
-- **QR code não lê / expira** — aumente o terminal e confira se a conta
+- **QR code não lê / expira** — confira se a conta
   ativa no app é a dedicada; um QR novo é gerado a cada expiração.
-- **Esqueci a senha do cofre** — no terminal, Enter na senha e digite o
+- **Esqueci a senha do cofre** — clique em **Usar kit de recuperação** e digite o
   kit de recuperação. Sem senha e sem kit, não há recuperação.
 - **Flood wait** — o Telegram pediu para esperar; o programa aguarda e
   continua sozinho.
