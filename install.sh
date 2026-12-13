@@ -44,7 +44,7 @@ if "${VENV_DIR}/bin/pip" install --quiet --upgrade "mfusepy>=3.0" 2>/dev/null; t
 else
     echo "Aviso: não consegui instalar o suporte à pasta montada (mfusepy)."
     echo "A interface gráfica e o terminal funcionam sem ele; para montar"
-    echo "a pasta ~/cofre-de-hades, veja as instruções no README."
+    echo "a pasta do cofre, veja as instruções no README."
 fi
 if ! "${VENV_DIR}/bin/python" -c 'import tkinter' 2>/dev/null; then
     echo "Aviso: este Python não tem Tkinter (interface gráfica)."
@@ -70,7 +70,7 @@ DESKTOP
     echo "Item no menu de aplicativos criado: Cofre de Hades"
 fi
 if [ "$(uname -s)" = "Darwin" ]; then
-    echo "Mac: para a pasta ~/cofre-de-hades aparecer no Finder, instale"
+    echo "Mac: para a pasta ~/CofreDeHades aparecer no Finder, instale"
     echo "o macFUSE gratuito de https://macfuse.github.io/ e autorize a"
     echo "extensão em Ajustes > Privacidade e Segurança."
 fi
@@ -107,8 +107,9 @@ echo "     (Configurações > Dispositivos > Conectar dispositivo) e pede a"
 echo "     senha do cofre. Se você vem da v0.2, a pasta ~/CofreDeHades é"
 echo "     copiada para o cache interno e fica intacta como segurança."
 echo "  4. No dia a dia: 'hades gui' abre a interface gráfica e"
-echo "     'hades mount' monta a pasta ~/cofre-de-hades (no Mac, ela"
-echo "     aparece no Finder). Arquivos baixam só quando você abre,"
-echo "     dentro do cache local de 10 GB."
+echo "     'hades mount' monta a pasta do cofre na sua home"
+echo "     (~/cofre-de-hades no Linux, ~/CofreDeHades no Mac, onde"
+echo "     ela aparece no Finder). Arquivos baixam só quando você"
+echo "     abre, dentro do cache local de 10 GB."
 echo
 echo "Detalhes e avisos de segurança no README.md deste pacote."

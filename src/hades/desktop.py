@@ -95,7 +95,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleName</key><string>Cofre de Hades</string>
   <key>CFBundleIdentifier</key><string>br.cerberus.cofre-de-hades</string>
-  <key>CFBundleVersion</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>0.3.1</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>cofre-de-hades</string>
   <key>NSHighResolutionCapable</key><true/>

@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.3 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.3.1 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -10,9 +10,10 @@ Na v0.3 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
-- **Pasta montada** `~/cofre-de-hades` (mesmo nome no Linux e no Mac):
-  todos os arquivos aparecem no gerenciador de arquivos — no Mac, no
-  Finder — e baixam só quando você abre.
+- **Pasta montada**: `~/cofre-de-hades` no Linux e `~/CofreDeHades` no
+  Mac (nome da primeira versão). Todos os arquivos aparecem no
+  gerenciador de arquivos — no Mac, no Finder — e baixam só quando você
+  abre.
 - **Terminal**: todos os comandos das versões anteriores continuam.
 
 **Arquivos sob demanda:** o cofre pode ser muito maior que o disco. Os
@@ -82,15 +83,20 @@ dedicada, mesma senha): ele reconhece o cofre e mostra tudo sem baixar.
 Nas v0.1/v0.2 os arquivos baixados ficavam em `~/CofreDeHades`. Na v0.3
 eles ficam num **cache interno**
 (`~/.local/share/cofre-de-hades/cache-files`), separado da pasta montada
-— assim não há recursão e não há colisão de nome no Mac, onde
-`CofreDeHades` e `cofre-de-hades` seriam a mesma pasta.
+— assim não há recursão.
 
-Na primeira execução da v0.3, o conteúdo de `~/CofreDeHades` é
-**copiado** para o cache interno e a pasta antiga fica intacta como cópia
-de segurança. Depois de conferir que está tudo certo, você pode apagar a
-pasta antiga manualmente. Arquivos novos devem ir para a pasta montada
-`~/cofre-de-hades` ou pela interface gráfica — a pasta antiga não é mais
-vigiada.
+- **No Linux**, na primeira execução da v0.3 o conteúdo de
+  `~/CofreDeHades` é **copiado** para o cache interno e a pasta antiga
+  fica intacta como cópia de segurança. Arquivos novos vão para a pasta
+  montada `~/cofre-de-hades` ou pela interface gráfica.
+- **No Mac**, a pasta montada volta a se chamar `~/CofreDeHades`, como
+  na primeira versão — ou seja, é o mesmo nome da pasta antiga. Ao rodar
+  `hades mount`, se `~/CofreDeHades` ainda tem os arquivos da versão
+  antiga, o programa **copia** o conteúdo para o cache interno e
+  **renomeia** a pasta antiga para `~/CofreDeHades-copia-antiga`
+  (nada é apagado), liberando o nome para a pasta virtual. Se a cópia
+  falhar, nada é alterado e nada é montado. Depois de conferir que está
+  tudo certo, você pode apagar a cópia antiga manualmente.
 
 ## Interface gráfica
 
@@ -139,15 +145,16 @@ todos os rótulos são visíveis em texto e a navegação por teclado é
 completa, mas a experiência com leitor de tela pode variar conforme o
 sistema.
 
-## Pasta montada `~/cofre-de-hades` (Linux e Mac/Finder)
+## Pasta montada (Linux `~/cofre-de-hades`, Mac `~/CofreDeHades`/Finder)
 
 ```bash
-hades mount            # monta em ~/cofre-de-hades e fica ativo
+hades mount            # monta na pasta padrão do sistema e fica ativo
 hades umount           # desmonta (ou Ctrl+C no terminal do mount)
 ```
 
-Com a pasta montada, abra `~/cofre-de-hades` no gerenciador de arquivos
-(no Mac ela aparece no Finder como volume **Cofre de Hades**). Todos os
+Com a pasta montada, abra `~/cofre-de-hades` (Linux) ou
+`~/CofreDeHades` (Mac) no gerenciador de arquivos — no Mac ela aparece
+no Finder como volume **Cofre de Hades**. Todos os
 arquivos do cofre aparecem, inclusive os que estão só na nuvem; abrir um
 arquivo baixa o conteúdo na hora para o cache interno. Criar, editar,
 renomear, mover, criar pasta e apagar ali dentro refletem no cofre
@@ -185,7 +192,7 @@ clique com o botão direito e escolha Abrir) que abre a interface gráfica.
 ```bash
 hades                     # sincroniza e fica vigiando (Ctrl+C encerra)
 hades gui                 # interface gráfica
-hades mount [caminho]     # monta a pasta virtual (padrão ~/cofre-de-hades)
+hades mount [caminho]     # monta a pasta virtual (padrão do sistema)
 hades umount [caminho]    # desmonta a pasta virtual
 hades autostart           # cria serviço de montagem no login (sem ativar)
 hades ls [pasta]          # lista o cofre (inclusive só na nuvem), sem baixar
@@ -292,7 +299,7 @@ rm -f ~/.local/share/applications/cofre-de-hades.desktop
 ```
 
 Isso não apaga o grupo nem os arquivos no Telegram, nem a pasta antiga
-`~/CofreDeHades`.
+`~/CofreDeHades` (no Mac, nem a `~/CofreDeHades-copia-antiga`).
 
 ## Desenvolvimento
 
@@ -307,4 +314,4 @@ e operações da pasta virtual (listar, ler com download sob demanda,
 escrever, renomear, apagar, criar pasta) sem montar de verdade.
 
 O desenho completo está em [docs/DESENHO.md](docs/DESENHO.md). Toda
-versão publicada tem tag anotada (`v0.2.0`, `v0.3.0`, …).
+versão publicada tem tag anotada (`v0.2.0`, `v0.3.0`, `v0.3.1`, …).

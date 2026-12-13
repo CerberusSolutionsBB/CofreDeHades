@@ -10,10 +10,12 @@ Fluxo da primeira execução:
 
 Arquivos remotos NÃO são baixados automaticamente: ficam "só na nuvem"
 até serem pedidos (`hades get`/`open`/`pin`/`browse`, interface gráfica
-`hades gui` ou abrir na pasta montada `~/cofre-de-hades`), dentro de um
-cache local interno com limite (padrão 10 GiB, LRU), separado do ponto
-de montagem. A pasta antiga ~/CofreDeHades é copiada para o cache
-interno na primeira execução da v0.3 e fica intacta como segurança.
+`hades gui` ou abrir na pasta montada — `~/cofre-de-hades` no Linux,
+`~/CofreDeHades` no Mac), dentro de um cache local interno com limite
+(padrão 10 GiB, LRU), separado do ponto de montagem. A pasta antiga
+~/CofreDeHades é copiada para o cache interno na migração; no Mac,
+onde ela é o ponto de montagem, é renomeada para
+~/CofreDeHades-copia-antiga (nada é apagado).
 """
 
 from __future__ import annotations
@@ -665,8 +667,104 @@ async def connected_cmd(args: argparse.Namespace) -> int:
         return 0
 
 
+def _same_path(a: Path, b: Path, system: str | None = None) -> bool:
+    """Mesma pasta? No Mac o sistema de arquivos ignora maiúsculas."""
+    if (system or platform.system()) == "Darwin":
+        return str(a).casefold() == str(b).casefold()
+    return a == b
+
+
+def _copy_missing_tree(source: Path, dest: Path) -> int:
+    """Copia o que falta de source para dest, sem apagar nem sobrescrever
+    arquivo diferente já presente no destino. Retorna quantos copiou."""
+    import shutil
+
+    copied = 0
+    for item in sorted(source.rglob("*")):
+        rel = item.relative_to(source)
+        target = dest / rel
+        if item.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+        elif item.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                shutil.copy2(item, target)
+                copied += 1
+    return copied
+
+
+def prepare_mount_point(cfg: cfgmod.Config, mount_point: Path,
+                        say=print) -> str | None:
+    """Deixa o ponto de montagem pronto sem perder dados.
+
+    Retorna None se pode montar; senão, a mensagem de erro em português.
+
+    Caso especial do Mac (v0.3.1): o ponto padrão ~/CofreDeHades é a
+    pasta sincronizada antiga das v0.1/v0.2. Se ela tem arquivos, o
+    conteúdo é copiado para o cache interno e a pasta antiga é
+    RENOMEADA para ~/CofreDeHades-copia-antiga (com sufixo se já
+    existir) — nada é apagado — liberando o nome para a pasta virtual.
+    Se a cópia falhar, nada é renomeado e a montagem não acontece.
+    """
+    if _same_path(mount_point.resolve(), cfg.cache_path.resolve()):
+        return "erro: o ponto de montagem não pode ser o cache interno"
+    if str(mount_point).startswith("/home/") and \
+            mount_point.parent == Path("/home") and \
+            not mount_point.exists():
+        return (
+            f"Para montar em {mount_point}, crie a pasta uma vez com "
+            "permissão de administrador:\n"
+            f"  sudo mkdir -p {mount_point}\n"
+            f"  sudo chown \"$USER\" {mount_point}\n"
+            "Depois rode `hades mount` de novo. O padrão "
+            f"{cfgmod.default_mount_dir()} não precisa disso."
+        )
+    if mount_point.exists() and not mount_point.is_dir():
+        return f"erro: {mount_point} existe e não é uma pasta."
+    if mount_point.is_dir() and any(mount_point.iterdir()):
+        legacy = cfg.sync_path
+        if not _same_path(mount_point.resolve(), legacy.resolve()):
+            return (
+                f"erro: {mount_point} não está vazia. Escolha uma pasta "
+                "vazia para montar (o conteúdo do cofre aparece nela)."
+            )
+        # Pasta antiga no lugar da montagem (Mac): migrar com segurança.
+        cache_dir = cfg.cache_path
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            copied = _copy_missing_tree(mount_point, cache_dir)
+        except OSError as exc:
+            return (
+                f"erro: não consegui copiar {mount_point} para o cache "
+                f"interno ({exc}). Nada foi alterado nem montado."
+            )
+        backup = mount_point.with_name(mount_point.name + "-copia-antiga")
+        suffix = 2
+        while backup.exists():
+            backup = mount_point.with_name(
+                f"{mount_point.name}-copia-antiga-{suffix}")
+            suffix += 1
+        try:
+            mount_point.rename(backup)
+        except OSError as exc:
+            return (
+                f"erro: copiei os arquivos para o cache interno, mas não "
+                f"consegui renomear {mount_point} ({exc}). Nada foi "
+                "apagado; renomeie a pasta antiga manualmente e rode "
+                "`hades mount` de novo."
+            )
+        say(
+            f"A pasta antiga {mount_point} tinha arquivos da versão "
+            f"anterior: copiei {copied} arquivo(s) para o cache interno "
+            f"e renomeei a pasta antiga para {backup} (nada foi "
+            "apagado). Agora o nome fica livre para a pasta do cofre."
+        )
+    mount_point.mkdir(parents=True, exist_ok=True)
+    return None
+
+
 def mount_cmd(args: argparse.Namespace) -> int:
-    """Monta ~/cofre-de-hades (Linux FUSE / Mac macFUSE) e fica ativo."""
+    """Monta a pasta do cofre (Linux FUSE / Mac macFUSE) e fica ativo."""
     import threading
 
     from .vfs import fuse_unavailable_reason, mount_vault
@@ -680,27 +778,9 @@ def mount_cmd(args: argparse.Namespace) -> int:
         Path(args.path).expanduser() if getattr(args, "path", None)
         else cfg.mount_path
     )
-    if mount_point.resolve() == cfg.cache_path.resolve():
-        print("erro: o ponto de montagem não pode ser o cache interno")
-        return 2
-    if str(mount_point).startswith("/home/") and \
-            mount_point.parent == Path("/home") and \
-            not mount_point.exists():
-        print(
-            f"Para montar em {mount_point}, crie a pasta uma vez com "
-            "permissão de administrador:\n"
-            f"  sudo mkdir -p {mount_point}\n"
-            f"  sudo chown \"$USER\" {mount_point}\n"
-            "Depois rode `hades mount` de novo. O padrão "
-            "~/cofre-de-hades não precisa disso."
-        )
-        return 2
-    mount_point.mkdir(parents=True, exist_ok=True)
-    if any(mount_point.iterdir()):
-        print(
-            f"erro: {mount_point} não está vazia. Escolha uma pasta "
-            "vazia para montar (o conteúdo do cofre aparece nela)."
-        )
+    problem = prepare_mount_point(cfg, mount_point)
+    if problem:
+        print(problem)
         return 2
 
     password = getpass.getpass("Senha do cofre: ")
@@ -801,7 +881,7 @@ def autostart_cmd() -> int:
         print(
             "No Mac, para montar ao entrar: Ajustes > Geral > Itens de "
             "Início de Sessão, ou rode `hades mount` quando precisar. "
-            "A pasta padrão é ~/cofre-de-hades e aparece no Finder."
+            "A pasta padrão é ~/CofreDeHades e aparece no Finder."
         )
         return 0
     path = desktop.install_systemd_service()
@@ -983,14 +1063,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("gui", parents=[common],
                    help="abre a interface gráfica")
+    default_mount = cfgmod.default_mount_dir()
     mount = sub.add_parser(
         "mount", parents=[common],
-        help="monta a pasta virtual (padrão ~/cofre-de-hades, Linux e Mac)")
+        help=f"monta a pasta virtual (padrão {default_mount})")
     mount.add_argument("path", nargs="?", default=None,
-                       help="ponto de montagem (padrão: ~/cofre-de-hades)")
+                       help=f"ponto de montagem (padrão: {default_mount})")
     umount = sub.add_parser("umount", help="desmonta a pasta virtual")
     umount.add_argument("path", nargs="?", default=None,
-                        help="ponto de montagem (padrão: ~/cofre-de-hades)")
+                        help=f"ponto de montagem (padrão: {default_mount})")
     sub.add_parser(
         "autostart",
         help="cria o serviço de montagem no login (sem ativar sozinho)")

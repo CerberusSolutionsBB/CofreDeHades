@@ -116,7 +116,7 @@ def empty_state_text(folder: str, query: str = "") -> str:
                 "ou volte para a pasta anterior (Alt+↑).")
     return ("Seu cofre ainda está vazio.\n"
             "Use “Adicionar arquivo…” para guardar o primeiro arquivo, "
-            "ou copie arquivos para a pasta cofre-de-hades.")
+            "ou copie arquivos para a pasta montada do cofre.")
 
 
 def breadcrumb(folder: str) -> str:

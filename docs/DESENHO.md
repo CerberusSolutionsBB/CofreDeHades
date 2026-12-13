@@ -346,9 +346,11 @@ Cenário levantado por Luiz: se o cofre crescer para muito além do disco do com
 
 Luiz instalou a v0.2.0 e confirmou que funcionou de verdade. Pedidos
 seguintes: interface gráfica, integração nativa com o Finder e integração
-nativa no Linux — com a pasta montada chamada `cofre-de-hades` nos dois
-sistemas (`~/cofre-de-hades`; caminho personalizado, inclusive
-`/home/cofre-de-hades` com pasta criada via sudo, é aceito).
+nativa no Linux — inicialmente com a pasta montada chamada
+`cofre-de-hades` nos dois sistemas. Na v0.3.1 Luiz corrigiu: no Mac a
+pasta volta a ser `~/CofreDeHades`, como na primeira versão; no Linux
+continua `~/cofre-de-hades` (caminho personalizado, inclusive
+`/home/cofre-de-hades` com pasta criada via sudo, é aceito nos dois).
 
 ### O que foi entregue
 - **GUI Tkinter** (`hades gui`) com foco em UI/UX e acessibilidade:
@@ -364,9 +366,13 @@ sistemas (`~/cofre-de-hades`; caminho personalizado, inclusive
   escrever/criar/renomear/apagar/mkdir refletem no cofre. Pastas vazias
   passam a existir no cofre (eventos mkdir/rmdir + manifesto).
 - **Cache interno separado da montagem**
-  (`~/.local/share/cofre-de-hades/cache-files`): sem recursão e sem a
-  colisão `~/CofreDeHades` × `~/cofre-de-hades` no Mac. Migração copia a
-  pasta antiga e a deixa intacta como segurança.
+  (`~/.local/share/cofre-de-hades/cache-files`): sem recursão. No Linux
+  a migração copia a pasta antiga `~/CofreDeHades` e a deixa intacta.
+  No Mac (v0.3.1), onde o ponto de montagem padrão é o próprio
+  `~/CofreDeHades`, ao montar o conteúdo antigo é copiado para o cache
+  interno e a pasta antiga é renomeada para
+  `~/CofreDeHades-copia-antiga` — nada é apagado automaticamente; se a
+  cópia falhar, nada é alterado nem montado.
 - **Linux desktop**: item no menu de aplicativos (instalador) e serviço
   systemd do usuário gerado por `hades autostart`, sem ativar sozinho
   (montar ainda pede a senha do cofre).
@@ -376,5 +382,5 @@ sistemas (`~/cofre-de-hades`; caminho personalizado, inclusive
   assinatura gerado por `macos/make-app.sh`.
 
 ### Regra de versão
-Toda versão publicada leva **tag anotada** (`v0.2.0`, `v0.3.0`, …),
+Toda versão publicada leva **tag anotada** (`v0.2.0`, `v0.3.0`, `v0.3.1`, …),
 para Luiz identificar cada versão.

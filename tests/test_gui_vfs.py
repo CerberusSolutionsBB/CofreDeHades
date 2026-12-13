@@ -9,9 +9,9 @@ import stat
 
 import pytest
 
-from hades import desktop, viewmodel as vm
-from hades.cli import build_parser
-from hades.config import DEFAULT_MOUNT_DIR
+from hades import config as cfgmod, desktop, viewmodel as vm
+from hades.cli import build_parser, prepare_mount_point
+from hades.config import DEFAULT_MOUNT_DIR, default_mount_dir
 from hades.vfs import VaultFS
 
 from test_cache import seed
@@ -82,7 +82,65 @@ def test_cli_surface_v03():
     help_text = build_parser().format_help()
     for command in ("gui", "mount", "umount", "autostart"):
         assert command in help_text
-    assert DEFAULT_MOUNT_DIR == "~/cofre-de-hades"
+    assert DEFAULT_MOUNT_DIR == default_mount_dir()
+
+
+def test_default_mount_dir_per_system():
+    # Linux: ~/cofre-de-hades; Mac: ~/CofreDeHades, como na 1ª versão.
+    assert default_mount_dir("Linux") == "~/cofre-de-hades"
+    assert default_mount_dir("Darwin") == "~/CofreDeHades"
+    assert cfgmod.DEFAULT_MOUNT_DIR_LINUX == "~/cofre-de-hades"
+    assert cfgmod.DEFAULT_MOUNT_DIR_MAC == "~/CofreDeHades"
+
+
+def test_mac_legacy_folder_migrates_without_deleting(tmp_path, monkeypatch):
+    # Colisão do Mac: ponto de montagem padrão = pasta antiga v0.2.
+    monkeypatch.setattr(cfgmod.platform, "system", lambda: "Darwin")
+    legacy = tmp_path / "CofreDeHades"
+    (legacy / "pasta").mkdir(parents=True)
+    (legacy / "a.txt").write_bytes(b"ola")
+    (legacy / "pasta" / "b.txt").write_bytes(b"mundo")
+    cfg = cfgmod.Config(
+        sync_dir=str(legacy),
+        mount_dir=str(legacy),
+        cache_dir=str(tmp_path / "cache-files"),
+    )
+    messages = []
+    assert prepare_mount_point(cfg, legacy, say=messages.append) is None
+    # Nome liberado e vazio para montar; nada apagado.
+    assert legacy.is_dir() and list(legacy.iterdir()) == []
+    backup = tmp_path / "CofreDeHades-copia-antiga"
+    assert (backup / "a.txt").read_bytes() == b"ola"
+    assert (backup / "pasta" / "b.txt").read_bytes() == b"mundo"
+    # Conteúdo copiado para o cache interno.
+    assert (tmp_path / "cache-files" / "a.txt").read_bytes() == b"ola"
+    assert (tmp_path / "cache-files" / "pasta" / "b.txt").read_bytes() \
+        == b"mundo"
+    assert any("nada foi apagado" in m for m in messages)
+
+
+def test_mac_saved_v030_default_migrates(tmp_path, monkeypatch):
+    # Config salva pela v0.3.0 no Mac tinha ~/cofre-de-hades; a v0.3.1
+    # volta ao nome da primeira versão sem mexer em caminho personalizado.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(cfgmod.platform, "system", lambda: "Darwin")
+    cfgmod.save_config(cfgmod.Config(mount_dir="~/cofre-de-hades"))
+    assert cfgmod.load_config().mount_dir == "~/CofreDeHades"
+    cfgmod.save_config(cfgmod.Config(mount_dir="~/MinhaPasta"))
+    assert cfgmod.load_config().mount_dir == "~/MinhaPasta"
+
+
+def test_nonempty_custom_mount_point_refused(tmp_path):
+    occupied = tmp_path / "ocupada"
+    occupied.mkdir()
+    (occupied / "x.txt").write_bytes(b"x")
+    cfg = cfgmod.Config(
+        sync_dir=str(tmp_path / "CofreDeHades"),
+        cache_dir=str(tmp_path / "cache-files"),
+    )
+    problem = prepare_mount_point(cfg, occupied, say=lambda m: None)
+    assert problem and "não está vazia" in problem
+    assert (occupied / "x.txt").read_bytes() == b"x"
 
 
 def test_gui_module_imports_without_display():

@@ -7,17 +7,23 @@
             interno, separado do ponto de montagem para não haver recursão
             nem colisão de nome no Mac, onde o sistema de arquivos costuma
             ignorar maiúsculas/minúsculas)
-- montagem: ~/cofre-de-hades (pasta virtual, Linux e Mac; é aqui que o
-            usuário vê e abre os arquivos)
-- antiga:   ~/CofreDeHades (pasta sincronizada das v0.1/v0.2; na primeira
-            execução da v0.3 o conteúdo é copiado para o cache interno e
-            a pasta antiga fica intacta como cópia de segurança)
+- montagem: pasta virtual onde o usuário vê e abre os arquivos —
+            ~/cofre-de-hades no Linux e ~/CofreDeHades no Mac (nome da
+            primeira versão, a pedido de Luiz na v0.3.1)
+- antiga:   ~/CofreDeHades (pasta sincronizada das v0.1/v0.2). No Linux
+            ela é copiada para o cache interno e fica intacta como
+            cópia de segurança. No Mac ela é o próprio ponto de
+            montagem padrão: ao montar, o conteúdo é copiado para o
+            cache interno e a pasta antiga é renomeada para
+            ~/CofreDeHades-copia-antiga (nada é apagado), liberando o
+            nome para a pasta virtual.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -25,9 +31,21 @@ from pathlib import Path
 
 APP_DIR_NAME = "cofre-de-hades"
 DEFAULT_SYNC_DIR = "~/CofreDeHades"
-# Pasta virtual montada (FUSE no Linux, macFUSE no Mac): mesmo nome nos
-# dois sistemas, dentro da home do usuário.
-DEFAULT_MOUNT_DIR = "~/cofre-de-hades"
+# Pasta virtual montada (FUSE no Linux, macFUSE no Mac), dentro da home:
+# no Linux ~/cofre-de-hades; no Mac ~/CofreDeHades, como na primeira
+# versão (correção de Luiz na v0.3.1).
+DEFAULT_MOUNT_DIR_LINUX = "~/cofre-de-hades"
+DEFAULT_MOUNT_DIR_MAC = "~/CofreDeHades"
+
+
+def default_mount_dir(system: str | None = None) -> str:
+    """Ponto de montagem padrão conforme o sistema operacional."""
+    if (system or platform.system()) == "Darwin":
+        return DEFAULT_MOUNT_DIR_MAC
+    return DEFAULT_MOUNT_DIR_LINUX
+
+
+DEFAULT_MOUNT_DIR = default_mount_dir()
 # Partes menores para abertura rápida/download sob demanda (seção 17 do
 # desenho): um arquivo grande vira várias mensagens de 32 MiB.
 DEFAULT_PART_SIZE = 32 * 1024 * 1024
@@ -119,7 +137,7 @@ class Config:
     system_topic_id: int | None = None
     part_size: int = DEFAULT_PART_SIZE
     cache_limit_bytes: int = DEFAULT_CACHE_LIMIT
-    mount_dir: str = DEFAULT_MOUNT_DIR
+    mount_dir: str = field(default_factory=default_mount_dir)
     # Pasta interna onde os arquivos baixados (cache) ficam de verdade.
     # Vazio = padrão em data_dir()/cache-files.
     cache_dir: str = ""
@@ -177,6 +195,12 @@ def load_config() -> Config:
         cfg.part_size = DEFAULT_PART_SIZE
     if not cfg.cache_limit_bytes or cfg.cache_limit_bytes <= 0:
         cfg.cache_limit_bytes = DEFAULT_CACHE_LIMIT
+    # Migração v0.3.0 -> v0.3.1 no Mac: o padrão salvo era
+    # ~/cofre-de-hades; Luiz pediu de volta o nome da primeira versão.
+    # Caminho personalizado diferente do antigo padrão é respeitado.
+    if platform.system() == "Darwin" and \
+            cfg.mount_dir == DEFAULT_MOUNT_DIR_LINUX:
+        cfg.mount_dir = DEFAULT_MOUNT_DIR_MAC
     return cfg
 
 

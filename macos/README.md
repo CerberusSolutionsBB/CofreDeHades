@@ -2,14 +2,14 @@
 
 ## O que funciona hoje: macFUSE
 
-A pasta `~/cofre-de-hades` montada com `hades mount` aparece no Finder
+A pasta `~/CofreDeHades` montada com `hades mount` aparece no Finder
 como volume **Cofre de Hades**. É o caminho funcional da v0.3:
 
 1. Instale o macFUSE gratuito: https://macfuse.github.io/
 2. Autorize a extensão em **Ajustes > Privacidade e Segurança** e
    reinicie se ele pedir.
 3. Rode `./install.sh` (ele tenta instalar o suporte `mfusepy`).
-4. `hades mount` — abra `~/cofre-de-hades` no Finder.
+4. `hades mount` — abra `~/CofreDeHades` no Finder.
 5. `hades umount` para desmontar.
 
 ## O que NÃO funciona ainda: File Provider nativo

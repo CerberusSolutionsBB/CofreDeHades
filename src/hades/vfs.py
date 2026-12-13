@@ -1,6 +1,7 @@
 """Pasta virtual do Cofre de Hades (FUSE no Linux, macFUSE no Mac).
 
-A pasta montada (padrão ~/cofre-de-hades nos dois sistemas) mostra
+A pasta montada (padrão ~/cofre-de-hades no Linux e ~/CofreDeHades
+no Mac) mostra
 todos os arquivos do cofre, inclusive os que estão só na nuvem. Abrir
 um arquivo baixa o conteúdo para o cache interno sob demanda; escrever,
 criar, renomear e apagar refletem no cofre (upload criptografado e
@@ -245,7 +246,7 @@ class VaultFS:
 def fuse_missing_message() -> str:
     if platform.system() == "Darwin":
         return (
-            "Para montar a pasta cofre-de-hades no Mac é preciso o "
+            "Para montar a pasta CofreDeHades no Mac é preciso o "
             "macFUSE (gratuito): instale de https://macfuse.github.io/, "
             "autorize a extensão em Ajustes > Privacidade e Segurança, "
             "reinicie se ele pedir e rode `hades mount` de novo. "
