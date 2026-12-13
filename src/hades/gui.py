@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.8.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.9.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -25,7 +25,7 @@ from types import SimpleNamespace
 import threading
 from pathlib import Path
 
-from . import __version__, viewmodel as vm
+from . import __version__, desktop, viewmodel as vm
 from .imports import import_files
 from .background import SYNC_INTERVAL_MS, sign_out, synchronize
 from datetime import datetime
@@ -148,6 +148,54 @@ def run_gui(args) -> int:
     # ---------- senha do cofre ----------
     worker: EngineThread | None = None
     root.withdraw()
+    mac = platform.system() == "Darwin"
+    login = tk.BooleanVar(root, value=mac and desktop.login_enabled())
+    native = None
+
+    def toggle_login():
+        try:
+            desktop.set_login_enabled(not desktop.login_enabled())
+        except Exception as exc:
+            messagebox.showerror("Não foi possível mudar o início automático", str(exc))
+        login.set(desktop.login_enabled())
+        if native:
+            native.login.setState_(int(login.get()))
+
+    def setup_menu(commands):
+        from .mac_status import StatusMenu
+        menu = StatusMenu([
+            (label, (lambda fn=fn: root.after_idle(fn)) if fn else None)
+            for label, fn in commands
+        ])
+        menu.add_login_option(lambda: root.after_idle(toggle_login), login.get())
+        return menu
+
+    if mac and getattr(args, "background", False):
+        # Nenhuma conexão ou acesso ao índice enquanto o cofre estiver bloqueado.
+        choice = tk.StringVar(root)
+        try:
+            native = setup_menu([
+                ("Desbloquear o cofre…", lambda: choice.set("open")),
+                ("Encerrar o Cofre", lambda: choice.set("quit")),
+            ])
+        except Exception as exc:
+            log(f"Não foi possível iniciar o menu em segundo plano: {exc}")
+            root.destroy()
+            return 2
+        native.update("Bloqueado · sincronização pausada")
+        root.createcommand("::tk::mac::Quit", lambda: choice.set("quit"))
+        root.createcommand("::tk::mac::ReopenApplication", lambda: choice.set("open"))
+        root.wait_variable(choice)
+        if choice.get() == "open":
+            native.activate()
+        native.close()
+        native = None
+        root.tk.deletecommand("::tk::mac::Quit")
+        root.tk.deletecommand("::tk::mac::ReopenApplication")
+        if choice.get() != "open":
+            root.destroy()
+            return 0
+
     dialog = tk.Toplevel(root)
     dialog.withdraw()
     dialog.title(f"Abrir o Cofre de Hades — v{__version__}")
@@ -942,7 +990,6 @@ def run_gui(args) -> int:
     root.bind("<Control-minus>", lambda _e: change_font(-1))
     search_var.trace_add("write", lambda *_a: refresh(announce=False))
 
-    native = None
     exit_pending = threading.Event()
     closing = False
 
@@ -1026,13 +1073,12 @@ def run_gui(args) -> int:
         else:
             session_menu.add_command(label=label, command=command)
 
-    if platform.system() == "Darwin":
+    if mac:
+        session_menu.add_separator()
+        session_menu.add_checkbutton(label="Iniciar ao entrar no Mac", variable=login,
+                                     command=toggle_login)
         try:
-            from .mac_status import StatusMenu
-            native = StatusMenu([
-                (label, (lambda fn=fn: root.after_idle(fn)) if fn else None)
-                for label, fn in commands
-            ])
+            native = setup_menu(commands)
         except Exception as exc:
             log(f"Menu do Mac indisponível. A janela será minimizada. {exc}")
         root.createcommand("::tk::mac::ReopenApplication", show_window)

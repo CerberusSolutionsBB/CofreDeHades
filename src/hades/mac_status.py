@@ -33,6 +33,17 @@ class StatusMenu:
         self.item.button().setToolTip_("Cofre de Hades")
         self.item.setMenu_(menu)
 
+    def add_login_option(self, callback, enabled):
+        menu = self.item.menu()
+        menu.addItem_(AppKit.NSMenuItem.separatorItem())
+        self.login = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+            "Iniciar ao entrar no Mac", "choose:", "")
+        self.login.setTarget_(self.target)
+        self.login.setTag_(len(self.target.actions))
+        self.target.actions.append(callback)
+        self.login.setState_(int(enabled))
+        menu.addItem_(self.login)
+
     def update(self, text):
         self.status.setTitle_(text)
 

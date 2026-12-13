@@ -35,3 +35,32 @@ def test_logout_requires_server_confirmation(monkeypatch, confirmed):
         save.assert_not_called()
         assert cfg.account_id == 123
     client.log_out.assert_awaited_once()
+
+
+def test_mac_login_toggle(tmp_path, monkeypatch):
+    import plistlib
+    from hades import desktop
+    from hades.cli import build_parser
+
+    exe = tmp_path / "Cofre local" / "hades"
+    exe.parent.mkdir()
+    exe.touch(mode=0o700)
+    target = tmp_path / "LaunchAgents" / "hades.plist"
+    monkeypatch.setattr(desktop, "hades_executable", lambda: exe)
+    monkeypatch.setattr(desktop, "login_file", lambda: target)
+    assert not desktop.login_enabled()
+    desktop.set_login_enabled(True)
+    assert desktop.login_enabled()
+    job = plistlib.loads(target.read_bytes())
+    assert job["RunAtLoad"] and not job["KeepAlive"]
+    assert job["LimitLoadToSessionType"] == "Aqua"
+    assert job["ProgramArguments"] == [str(exe), "gui", "--background"]
+    parser = build_parser()
+    assert parser.parse_args(job["ProgramArguments"][1:]).background
+    assert not parser.parse_args(["gui"]).background
+    desktop.set_login_enabled(False)
+    assert not desktop.login_enabled()
+    target.write_bytes(plistlib.dumps({"Label": "outro"}))
+    with pytest.raises(ValueError):
+        desktop.set_login_enabled(False)
+    assert target.exists()

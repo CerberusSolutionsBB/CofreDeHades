@@ -95,7 +95,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleName</key><string>Cofre de Hades</string>
   <key>CFBundleIdentifier</key><string>br.cerberus.cofre-de-hades</string>
-  <key>CFBundleVersion</key><string>0.8.0</string>
+  <key>CFBundleVersion</key><string>0.9.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>cofre-de-hades</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -111,3 +111,51 @@ echo "Criado: $APP"
 echo "Sem assinatura Apple: na primeira abertura, clique com o botão"
 echo "direito no app e escolha Abrir."
 """
+
+
+LOGIN_LABEL = "br.cerberus.cofre-de-hades.login"
+
+
+def login_file() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{LOGIN_LABEL}.plist"
+
+
+def login_enabled() -> bool:
+    return login_file().is_file()
+
+
+def set_login_enabled(enabled: bool) -> None:
+    """Altera a próxima entrada gráfica do usuário, sem iniciar outra instância."""
+    import plistlib
+    from tempfile import NamedTemporaryFile
+
+    target = login_file()
+    exe = hades_executable()
+    if target.is_symlink():
+        raise ValueError("O arquivo de inicialização é um link simbólico.")
+    if target.exists():
+        with target.open("rb") as stream:
+            current = plistlib.load(stream)
+        if current.get("Label") != LOGIN_LABEL:
+            raise ValueError("O arquivo de inicialização pertence a outro aplicativo.")
+    if not enabled:
+        target.unlink(missing_ok=True)
+        return
+    if not exe.is_file() or not os.access(exe, os.X_OK):
+        raise FileNotFoundError("Instale o Cofre antes de ativar o início automático.")
+    job = {
+        "Label": LOGIN_LABEL,
+        "ProgramArguments": [str(exe), "gui", "--background"],
+        "LimitLoadToSessionType": "Aqua",
+        "RunAtLoad": True,
+        "KeepAlive": False,
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            plistlib.dump(job, stream)
+            stream.flush()
+            temp.replace(target)
+        finally:
+            temp.unlink(missing_ok=True)
