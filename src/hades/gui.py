@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.4.1).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.4.2).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -25,7 +25,7 @@ import shutil
 import threading
 from pathlib import Path
 
-from . import viewmodel as vm
+from . import __version__, viewmodel as vm
 from .cli import (IncorrectVaultPassword, log, open_engine,
                   open_with_default_app, record_status)
 
@@ -125,7 +125,7 @@ def run_gui(args) -> int:
 
     root = tk.Tk()
     family = nametofont("TkDefaultFont").actual("family")
-    root.title("Cofre de Hades")
+    root.title(f"Cofre de Hades — v{__version__}")
     root.minsize(800, 580)
     root.geometry("1080x710")
 
@@ -141,7 +141,7 @@ def run_gui(args) -> int:
     root.withdraw()
     dialog = tk.Toplevel(root)
     dialog.withdraw()
-    dialog.title("Abrir o Cofre de Hades")
+    dialog.title(f"Abrir o Cofre de Hades — v{__version__}")
     dialog.resizable(False, False)
     card = ttk.Frame(dialog, padding=30)
     card.pack(fill="both", expand=True)
