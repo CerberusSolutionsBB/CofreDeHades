@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.6.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.7.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -493,9 +493,9 @@ def run_gui(args) -> int:
                     }
                     if tag == "adicionar":
                         saved, errors = result
-                        messages[tag] = f"Arquivos guardados: {saved}. Pendências: {len(errors)}."
+                        messages[tag] = f"Itens guardados: {saved}. Pendências: {len(errors)}."
                         if errors:
-                            messagebox.showwarning("Arquivos não importados",
+                            messagebox.showwarning("Itens não importados",
                                                    messages[tag] + "\n\n" + "\n".join(errors),
                                                    parent=root)
                     set_status(messages.get(tag, "Pronto."))
@@ -591,12 +591,17 @@ def run_gui(args) -> int:
     def add_files(paths, destination):
         sources = [Path(path) for path in paths]
         run_operation("adicionar", import_files(engine, sources, destination),
-                      f"Guardando {len(sources)} arquivo(s) em {destination or 'Meus arquivos'}…")
+                      f"Importando para {destination or 'Meus arquivos'}…")
 
     def do_add_file(destination=None) -> None:
         chosen = filedialog.askopenfilenames(title="Escolha arquivos para guardar no cofre")
         if chosen:
             add_files(chosen, folder[0] if destination is None else destination)
+
+    def import_folder(destination=None):
+        chosen = filedialog.askdirectory(title="Escolha uma pasta para importar", mustexist=True)
+        if chosen:
+            add_files([chosen], folder[0] if destination is None else destination)
 
     def do_new_folder() -> None:
         name = simpledialog.askstring(
@@ -782,6 +787,8 @@ def run_gui(args) -> int:
             if entry["is_dir"]:
                 context.add_command(label="Adicionar arquivos nesta pasta…",
                                     command=lambda: do_add_file(entry["path"]))
+                context.add_command(label="Importar pasta aqui…",
+                                    command=lambda: import_folder(entry["path"]))
             elif entry["state"] == "cloud":
                 context.add_command(label="Baixar", command=do_download)
             if not entry["is_dir"] or entry.get("count"):
@@ -793,6 +800,7 @@ def run_gui(args) -> int:
             context.add_command(label="Apagar do cofre…", command=do_delete)
         else:
             context.add_command(label="Adicionar arquivos…", command=do_add_file)
+            context.add_command(label="Importar pasta…", command=import_folder)
             context.add_command(label="Nova pasta…", command=do_new_folder)
             context.add_command(label="Atualizar", command=do_refresh)
         try:
@@ -906,7 +914,7 @@ def run_gui(args) -> int:
     root.protocol("WM_DELETE_WINDOW", on_close)
     apply_appearance()
     refresh()
-    set_status("Arraste arquivos para o cofre ou use o botão direito para ver opções.")
+    set_status("Arraste arquivos ou pastas para o cofre ou use o botão direito para ver opções.")
     focus_files()
     root.after(120, poll_done)
     log("interface gráfica aberta")

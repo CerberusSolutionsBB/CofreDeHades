@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.6.0 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.7.0 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -6,7 +6,7 @@ nomes de arquivo, caminhos, estrutura de pastas e o registro de mudanças.
 Quem abrir o grupo no Telegram só vê arquivos com nome aleatório e texto
 ilegível.
 
-Na v0.6 você usa do jeito que preferir:
+Na v0.7 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
@@ -121,10 +121,13 @@ A busca procura nomes em todo o cofre, inclusive em subpastas e entre arquivos
 que estão só na nuvem. Digite parte do nome, com ou sem acentos, ou um trecho
 do caminho como `Fotos/Viagem`. Clique em **Limpar** para voltar à pasta atual.
 
-No Finder, arraste um ou mais arquivos para a grade ou lista. Solte sobre
+No Finder, arraste arquivos e pastas para a grade ou lista. Solte sobre
 uma pasta para copiar diretamente para ela ou na área livre para usar a pasta
 aberta. Os originais permanecem no Finder. Arquivos de mesmo nome são
-ignorados com aviso. A importação aceita arquivos regulares, não pastas.
+ignorados com aviso. A importação mantém a pasta principal e todas as subpastas,
+inclusive vazias. Pastas com o mesmo nome são combinadas. Links simbólicos
+e itens ignorados pela sincronização (como `.git` e `.DS_Store`) ficam de fora.
+Também é possível usar **Importar pasta** no menu do botão direito.
 
 Clique com o botão direito (ou Control + clique no Mac) em um item para abrir
 as ações disponíveis. Na área livre, o menu permite adicionar arquivos,

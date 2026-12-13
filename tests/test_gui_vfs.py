@@ -354,3 +354,43 @@ def test_finder_drop_root_and_local_collision(tmp_path):
     other.write_text("novo")
     assert run(import_files(engine, [other], "")) == (1, [])
     assert engine.file_record(other.name)
+
+
+@pytest.mark.parametrize("folder", ["", "Destino"])
+def test_finder_tree_survives_remote_rebuild(tmp_path, folder):
+    from hades.imports import import_files
+
+    _, _, other, _, engine, _ = seed(tmp_path, {"Destino/inicial": b"x"})
+    src = tmp_path / "Álbum 2026"
+    (src / "A/B/Vazia").mkdir(parents=True)
+    (src / "outra").mkdir()
+    (src / ".DS_Store").write_bytes(b"skip")
+    (src / "A/B/foto.jpg").write_bytes(b"abc")
+    (src / "outra/foto.jpg").write_bytes(b"xyz")
+    extra = tmp_path / "extra.pdf"
+    extra.write_bytes(b"pdf")
+    saved, errors = run(import_files(engine, [src, extra], folder))
+    assert saved == 8 and not errors
+    run(other.rebuild_from_remote())
+    prefix = folder + "/" if folder else ""
+    root = prefix + src.name
+    assert other.is_dir(root + "/A/B/Vazia")
+    assert other.file_record(prefix + extra.name)
+    assert not other.file_record(root + "/.DS_Store")
+    for rel in ("A/B/foto.jpg", "outra/foto.jpg"):
+        assert run(other.materialize(root + "/" + rel)).read_bytes() == (src / rel).read_bytes()
+
+
+def test_finder_merge_keeps_original_and_skips_symlink(tmp_path):
+    from hades.imports import import_files
+
+    _, _, _, _, engine, cache = seed(tmp_path, {"Fotos/a.jpg": b"original"})
+    src = tmp_path / "fotos"
+    src.mkdir()
+    (src / "A.jpg").write_bytes(b"conflict")
+    (src / "b.jpg").write_bytes(b"new")
+    (src / "loop").symlink_to(src)
+    saved, errors = run(import_files(engine, [src], ""))
+    assert saved == 1 and len(errors) == 2
+    assert (cache / "Fotos/b.jpg").read_bytes() == b"new"
+    assert run(engine.materialize("Fotos/a.jpg")).read_bytes() == b"original"
