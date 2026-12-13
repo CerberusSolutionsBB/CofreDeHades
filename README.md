@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.10.2 (interface gráfica e pasta montada)
+# Cofre de Hades — v0.11.0 (interface gráfica e pasta montada)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -6,7 +6,7 @@ nomes de arquivo, caminhos, estrutura de pastas e o registro de mudanças.
 Quem abrir o grupo no Telegram só vê arquivos com nome aleatório e texto
 ilegível.
 
-Na v0.10 você usa do jeito que preferir:
+Na v0.11 você usa do jeito que preferir:
 
 - **Interface gráfica** (`hades gui`): lista simples em português, busca,
   baixar/abrir, fixar, liberar espaço, com foco em acessibilidade.
@@ -142,6 +142,37 @@ Para mover um arquivo dentro do cofre, arraste-o sobre uma pasta ou sobre
 **Voltar** para subir um nível. O cofre reutiliza o conteúdo já enviado.
 Pressione Esc durante o arraste para cancelar.
 
+### Lixeira e exclusão definitiva
+
+**Atualize todos os computadores para a versão 0.11.0 antes de usar a
+lixeira.** Clientes anteriores não interpretam os novos eventos. Exclusões
+anteriores à atualização e renomeações não são incluídas retroativamente.
+
+- **Mover para a lixeira** remove o item da lista e a cópia gerenciada pelo
+  cofre. A interface preserva a árvore de uma pasta em uma única entrada.
+  Na pasta montada, o gerenciador pode enviar exclusões individuais.
+- Abra **Lixeira** na lateral ou em **Visualizar**. O total é a soma dos
+  tamanhos lógicos, incluindo duplicados. **Restaurar** devolve ao caminho
+  original. **Restaurar em…** escolhe outra pasta. Arquivos voltam sob
+  demanda. Se o destino estiver ocupado, escolha outro local.
+- **Configurações** oferece 7, 15, 30, 60 e 90 dias, prazo personalizado
+  ou retenção indefinida. O padrão é **30 dias** a partir da exclusão.
+  Alterar o prazo afeta os itens existentes em todo o cofre. O aviso nas
+  últimas 24 horas aparece no aplicativo em execução. A limpeza acontece
+  na primeira sincronização após vencer, inclusive ao reabrir o programa.
+- **Excluir definitivamente** e **Esvaziar lixeira** são irreversíveis.
+  A confirmação ao esvaziar vem ativada. Pedidos pendentes são repetidos
+  durante a sincronização. Um pedido feito sem rede fica no índice local
+  até ser publicado. Depois de iniciar a exclusão, não é possível restaurar
+  esse item enquanto a verificação estiver pendente.
+- **Histórico de exclusões → Ver relatório** mostra a verificação das
+  mensagens de conteúdo no grupo, referências preservadas por deduplicação
+  e a situação dos caminhos no cache do dispositivo que executou a operação.
+  A exclusão não apaga originais importados, cópias externas, histórico de
+  metadados criptografados ou arquivos em dispositivos ainda offline. O
+  Telegram não permite comprovar eliminação física nos backups internos.
+  Evite edições concorrentes durante exclusões definitivas.
+
 ### Segundo plano e encerramento
 
 Depois de desbloquear, a interface verifica alterações a cada minuto quando
@@ -271,7 +302,7 @@ hades logout              # apaga a sessão local do Telegram
 > ⚠️ **Liberar espaço ≠ apagar.** Liberar espaço (`hades evict`, botão na
 > interface) só tira a cópia deste computador; o arquivo continua no
 > cofre. Apagar na pasta montada, na interface ou manualmente do cache
-> apaga do cofre e sincroniza a exclusão.
+> move o item para a lixeira na sincronização.
 
 Arquivos são enviados em **partes de 32 MiB** (configurável); um arquivo
 grande vira várias mensagens e o programa respeita o ritmo do Telegram
@@ -310,10 +341,10 @@ aproximado e horários. Conteúdo, nomes e estrutura, não.
   arquivos exigiriam fatiar por pasta e SQLCipher.
 - **Permissões/atributos** não são preservados; links simbólicos não são
   seguidos; renomear não preserva histórico de versões.
-- **Sem fila persistida**: fechar no meio de um envio reconcilia na
+- **Envios sem fila persistida**: fechar no meio de um envio reconcilia na
   próxima abertura e pode deixar blob órfão inofensivo.
-- **Polling** de eventos a cada 15 segundos no modo vigia; a pasta
-  montada e a GUI atualizam ao abrir/atualizar.
+- **Polling** de eventos a cada 15 segundos no modo vigia; a GUI
+  sincroniza a cada minuto enquanto desbloqueada.
 - **Muitos arquivos pequenos / volumes gigantes** esbarram nos limites
   práticos do Telegram (flood wait), mesmo com o cache.
 - **Sincronização não é backup**: apagar errado sincroniza o erro. O

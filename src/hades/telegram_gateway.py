@@ -244,3 +244,32 @@ class TelegramGateway:
         )
         if not result or not dest.exists():
             raise RuntimeError(f"download da mensagem {message_id} falhou")
+
+    async def delete_verified(self, blob: dict) -> None:
+        """Exclui só mensagens conferidas no grupo do cofre e confirma ausência."""
+        parts = blob["parts"]
+        expected = {int(p["message_id"]): envelope.blob_caption(blob["blob_id"], i, len(parts))
+                    for i, p in enumerate(parts)}
+        if not self.group or len(expected) != len(parts) or not expected:
+            raise ValueError("Identificadores de partes inválidos.")
+        ids = list(expected)
+        for start in range(0, len(ids), 100):
+            batch = ids[start:start + 100]
+
+            async def lookup():
+                result = await self.client.get_messages(self.group, ids=batch)
+                if len(result) != len(batch):
+                    raise RuntimeError("Resposta incompleta do Telegram.")
+                return result
+
+            found = []
+            for mid, msg in zip(batch, await lookup()):
+                if msg is None:
+                    continue
+                if msg.id != mid or not msg.document or msg.message != expected[mid]:
+                    raise ValueError("A mensagem não corresponde à parte esperada.")
+                found.append(mid)
+            if found:
+                await self.client.delete_messages(self.group, found, revoke=True)
+            if any(msg is not None for msg in await lookup()):
+                raise RuntimeError("O Telegram ainda retorna partes deste arquivo.")

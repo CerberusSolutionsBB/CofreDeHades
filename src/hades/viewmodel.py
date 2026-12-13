@@ -159,14 +159,12 @@ def confirm_release_space(name: str) -> tuple[str, str]:
     )
 
 
-def confirm_delete(name: str) -> tuple[str, str]:
-    """Apagar do cofre é destrutivo — diferente de liberar espaço."""
-    return (
-        "Apagar do cofre?",
-        f"“{name}” será apagado do cofre e some dos outros computadores "
-        "na próxima sincronização. Isso é diferente de liberar espaço, "
-        "que mantém o arquivo guardado. Tem certeza?",
-    )
+def confirm_delete(name: str, days: int = 30) -> tuple[str, str]:
+    retention = (f"Você terá {days} dia(s) para restaurar o item."
+                 if days else "A exclusão automática está desativada.")
+    return ("Mover para a lixeira?",
+            f"“{name}” e seu conteúdo sairão da pasta em todos os dispositivos. "
+            f"{retention} Para remover só a cópia local, use Liberar espaço.")
 
 
 def confirm_pin(name: str, pinned: bool) -> tuple[str, str]:

@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.10.2).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.11.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -292,6 +292,9 @@ def run_gui(args) -> int:
     # ---------- estrutura da janela (ordem lógica de tabulação) ----------
     from .filegrid import FileGrid, auto_scroll
     from .icons import toolbar_icon
+    from .trash_ui import TrashWindow, report_text
+    from .trash import deadline, DAY
+    import time
 
     style = ttk.Style(root)
     style.theme_use("clam")
@@ -316,7 +319,12 @@ def run_gui(args) -> int:
         nav[key] = ttk.Button(panel, text=f"{icon}    {sections[key]}", style="Nav.TButton",
                               command=lambda k=key: navigate(k))
         nav[key].pack(fill="x", pady=1)
-    ttk.Separator(panel).pack(fill="x", pady=12)
+    trash_button = ttk.Button(panel, text="Lixeira", style="Nav.TButton",
+                              command=lambda: recycle.open())
+    trash_button.pack(fill="x", pady=(6, 1))
+    ttk.Button(panel, text="⚙    Configurações", style="Nav.TButton",
+               command=lambda: recycle.open(settings=True)).pack(fill="x")
+    ttk.Separator(panel).pack(fill="x", pady=8)
     header = ttk.Frame(root, padding=(20, 16))
     header.pack(fill="x")
     breadcrumb_var = tk.StringVar()
@@ -518,7 +526,7 @@ def run_gui(args) -> int:
         ("baixar", "↓  Baixar", lambda: do_download(), "TButton"),
         ("fixar", "📌  Fixar", lambda: do_pin(), "TButton"),
         ("liberar", "☁  Liberar espaço", lambda: do_release(), "TButton"),
-        ("apagar", "🗑  Apagar do cofre…", lambda: do_delete(), "Danger.TButton"),
+        ("apagar", "🗑  Mover para a lixeira…", lambda: do_delete(), "Danger.TButton"),
     ]:
         add_button(actions, key, title, callback,
                    "Action.TButton" if kind == "TButton" else kind).pack(
@@ -580,7 +588,25 @@ def run_gui(args) -> int:
             return None
         return rows.get(selection[0])
 
+    def update_trash():
+        items = engine.state["trash"]
+        policy = engine.policy
+        queue = engine.state.get("purge_queue", {})
+        pending = sum(1 for uid, t in items.items() if uid in queue or t.get("pending"))
+        due = sum(1 for t in items.values() if policy["warn"] and not t.get("pending")
+                  and (deadline(t, policy) or float("inf")) <= time.time() + DAY)
+        label = f"🗑    Lixeira ({len(items)})"
+        if pending or due:
+            label += "  ⚠"
+        trash_button.configure(text=label)
+        recycle.refresh()
+        if pending:
+            sync_status(f"Lixeira · {pending} exclusão(ões) pendente(s)")
+        elif due:
+            sync_status(f"Lixeira · {due} item(ns) vencem em até 24 h")
+
     def refresh(announce: bool = True) -> None:
+        update_trash()
         query = search_var.get().strip()
         key = section.get()
         locations = bool(query or key != "home")
@@ -644,6 +670,8 @@ def run_gui(args) -> int:
         set_busy(True, working)
         worker.submit(coro, done, tag)
 
+    recycle = TrashWindow(root, engine, run_operation, busy)
+
     def poll_done() -> None:
         try:
             while True:
@@ -664,6 +692,7 @@ def run_gui(args) -> int:
                             refresh(announce=False)
                         else:
                             set_status("Cofre atualizado.")
+                            update_trash()
                         if exit_pending.is_set():
                             shutdown()
                             return
@@ -681,11 +710,23 @@ def run_gui(args) -> int:
                         "desafixar": "Pronto: desafixado (continua no cofre).",
                         "liberar": "Espaço liberado. O arquivo continua "
                                    "guardado no cofre.",
-                        "apagar": "Apagado do cofre.",
+                        "apagar": "Movido para a lixeira.",
+                        "restore": f"Restaurado em /{result}" if tag == "restore" else "",
+                        "purge": "Consulte o histórico de exclusões na Lixeira.",
+                        "retention": "Configurações da lixeira salvas.",
                         "adicionar": "Arquivo guardado no cofre.",
                         "mover": "Arquivo movido.",
                         "nova_pasta": "Pasta criada.",
                     }
+                    if tag == "purge" and result:
+                        summary = report_text(result[0]) if len(result) == 1 else (
+                            f"{len(result)} item(ns) processados. "
+                            f"{sum(bool(r.get('pending')) for r in result)} pendente(s). "
+                            "Consulte o histórico para ver cada verificação.")
+                        messagebox.showinfo("Resultado da exclusão", summary, parent=root)
+                    if tag == "retention" and recycle.window and recycle.window.winfo_exists():
+                        recycle.load_policy()
+                        recycle.book.select(0)
                     if tag == "adicionar":
                         saved, errors = result
                         messages[tag] = f"Itens guardados: {saved}. Pendências: {len(errors)}."
@@ -762,15 +803,17 @@ def run_gui(args) -> int:
         run_operation("liberar", release(), "Liberando espaço…")
 
     def do_delete() -> None:
+        if busy[0]:
+            return
         entry = selected()
         if entry is None:
             return
-        title, text = vm.confirm_delete(entry["path"])
+        title, text = vm.confirm_delete(entry["path"], engine.policy["days"])
         if not messagebox.askyesno(title, text, icon="warning"):
             set_status("Nada foi apagado.")
             return
         run_operation("apagar", engine.delete_path(entry["path"]),
-                      f"Apagando “{entry['name']}” do cofre…")
+                      f"Movendo “{entry['name']}” para a lixeira…")
 
     def do_refresh() -> None:
         run_operation("atualizar", synchronize(worker), "Atualizando…")
@@ -828,6 +871,9 @@ def run_gui(args) -> int:
     settings.pack(side="right", padx=8)
     view = tk.Menu(settings, tearoff=False)
     settings.configure(menu=view)
+    view.add_command(label="Lixeira", command=recycle.open)
+    view.add_command(label="Configurações", command=lambda: recycle.open(True))
+    view.add_separator()
     view.add_command(label="Aumentar letra", command=lambda: change_font(1))
     view.add_command(label="Diminuir letra", command=lambda: change_font(-1))
     view.add_command(label="Alternar tema claro e escuro", command=toggle_theme)
@@ -1040,7 +1086,7 @@ def run_gui(args) -> int:
                 if entry["state"] in ("cached", "dir"):
                     context.add_command(label="Liberar espaço", command=do_release)
             context.add_separator()
-            context.add_command(label="Apagar do cofre…", command=do_delete)
+            context.add_command(label="Mover para a lixeira…", command=do_delete)
         else:
             context.add_command(label="Adicionar arquivos…", command=do_add_file)
             context.add_command(label="Importar pasta…", command=import_folder)

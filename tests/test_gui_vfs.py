@@ -57,8 +57,8 @@ def test_empty_breadcrumb_cache_and_confirmations():
     assert "continua guardado no cofre" in release
     assert "Nada é apagado" in release
     _, delete = vm.confirm_delete("a.txt")
-    assert "apagado do cofre" in delete
-    assert "diferente de liberar espaço" in delete
+    assert "30 dia" in delete
+    assert "Liberar espaço" in delete
 
 
 def test_shortcuts_and_font_zoom():

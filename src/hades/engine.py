@@ -40,6 +40,7 @@ from typing import Callable, Protocol
 from . import crypto, envelope, scanner
 from .config import DEFAULT_CACHE_LIMIT, DEFAULT_PART_SIZE, format_size
 from .scanner import LocalFile
+from .trash import KEYS, TrashMixin, apply_change
 
 
 @dataclass
@@ -66,6 +67,9 @@ class Gateway(Protocol):
     async def create_topic(self, title: str) -> int:
         ...
 
+    async def delete_verified(self, blob: dict) -> None:
+        ...
+
     async def upload_blob(self, topic_id: int, path: Path, caption: str) -> int:
         ...
 
@@ -74,7 +78,7 @@ def root_of(path: str) -> str:
     return path.split("/", 1)[0] if "/" in path else ""
 
 
-class Engine:
+class Engine(TrashMixin):
     def __init__(
         self,
         gateway: Gateway,
@@ -101,6 +105,8 @@ class Engine:
         self.tmp_dir.mkdir(parents=True, exist_ok=True)
         self.log = log
         self.save_state = save_state or (lambda state: None)
+        for key in KEYS:
+            self.state.setdefault(key, {})
         self._migrate_local_state()
 
     # ---------- estado local / migração ----------
@@ -484,37 +490,7 @@ class Engine:
             raise crypto.VaultError(f"pasta não existe no cofre: {path}")
         if self.list_entries(path):
             raise crypto.VaultError(f"a pasta não está vazia: {path}")
-        if path in self.state.get("dirs", []):
-            self.state["dirs"].remove(path)
-            await self._publish_event(
-                {"v": 1, "op": "rmdir", "path": path,
-                 "device": self.device_id}
-            )
-        local = self.sync_dir / path
-        try:
-            local.rmdir()
-        except OSError:
-            pass
-        self._save()
-        self.log(f"pasta apagada: {path}")
-
-    async def delete_path(self, path: str) -> None:
-        """Apaga do cofre (tombstone). Diferente de liberar espaço."""
-        path = path.strip("/")
-        record = self.file_record(path)
-        if record is None:
-            if self.is_dir(path) and path:
-                await self.rmdir(path)
-                return
-            raise crypto.VaultError(f"arquivo não está no cofre: {path}")
-        await self._publish_delete(path, record)
-        target = self.sync_dir / path
-        try:
-            target.unlink()
-        except FileNotFoundError:
-            pass
-        self._save()
-        await self.publish_manifest()
+        await self.delete_path(path)
 
     async def rename_path(self, old: str, new: str) -> None:
         """Renomeia sem baixar: mesmo blob, novo registro + tombstone."""
@@ -647,9 +623,8 @@ class Engine:
                 )
             finally:
                 tmp.unlink(missing_ok=True)
-        self.state["last_event_id"] = max(
-            int(self.state.get("last_event_id", 0)), msg_id
-        )
+        # O cursor só avança sobre mensagens efetivamente lidas. Uma escrita
+        # local pode ter sido precedida por exclusões em outro dispositivo.
         return msg_id
 
     async def _parse_event(self, msg: SysMessage) -> dict | None:
@@ -668,6 +643,9 @@ class Engine:
 
     @staticmethod
     def _apply_event_to(state: dict, event: dict) -> None:
+        if event.get("op") in ("trash", "restore", "pending", "purge", "retention"):
+            apply_change(state, event)
+            return
         if event.get("op") in ("mkdir", "rmdir"):
             dirs = state.setdefault("dirs", [])
             path = event.get("path")
@@ -718,6 +696,8 @@ class Engine:
             self.state["blobs"] = manifest.get("blobs", {})
             self.state["topics"] = manifest.get("topics", {})
             self.state["dirs"] = manifest.get("dirs", [])
+            for key in KEYS:
+                self.state[key] = manifest.get(key, {})
             since = int(manifest.get("last_event_id", 0))
             self.log("índice reconstruído a partir do manifesto")
         else:
@@ -762,7 +742,11 @@ class Engine:
         self._save()
         # Deduplicação: conteúdo já conhecido não sobe de novo.
         blob = None
+        pending = {r["blob_id"] for item in self.state["trash"].values()
+                   if item.get("pending") for r in item["files"].values()}
         for candidate in self.state.get("blobs", {}).values():
+            if candidate["blob_id"] in pending:
+                continue
             if candidate.get("content_hash") == local.content_hash:
                 blob = candidate
                 break
@@ -928,6 +912,7 @@ class Engine:
 
     async def publish_manifest(self) -> int:
         manifest = {
+            **{k: self.state[k] for k in KEYS},
             "v": 1,
             "files": self.state.get("files", {}),
             "blobs": self.state.get("blobs", {}),
@@ -944,15 +929,12 @@ class Engine:
             )
         finally:
             tmp.unlink(missing_ok=True)
-        self.state["last_event_id"] = max(
-            int(self.state.get("last_event_id", 0)), msg_id
-        )
         self._save()
         return msg_id
 
     # ---------- sincronização ----------
 
-    async def sync_once(self, publish_manifest: bool = True) -> dict:
+    async def sync_once(self, publish_manifest: bool = True, *, maintenance=True) -> dict:
         stats = {
             "uploaded": 0,
             "downloaded": 0,
@@ -968,12 +950,13 @@ class Engine:
         messages.sort(key=lambda m: m.id)
 
         remote_state = {
+            **{k: copy.deepcopy(self.state[k]) for k in KEYS},
             "files": copy.deepcopy(self.state.get("files", {})),
             "blobs": copy.deepcopy(self.state.get("blobs", {})),
             "topics": copy.deepcopy(self.state.get("topics", {})),
             "dirs": copy.deepcopy(self.state.get("dirs", [])),
         }
-        remote_changed: set[str] = set()
+        removed_dirs = set()
         max_seen = last_id
         for msg in messages:
             max_seen = max(max_seen, msg.id)
@@ -981,17 +964,17 @@ class Engine:
             if not event:
                 continue
             stats["remote_events"] += 1
-            path = event.get("path")
-            base = self.state.get("files", {}).get(path)
-            own_already_applied = (
-                event.get("device") == self.device_id
-                and base is not None
-                and base.get("version") == (event.get("record") or {}).get("version")
-            )
             self._apply_event_to(remote_state, event)
-            if path and not own_already_applied:
-                remote_changed.add(path)
+            if event.get("op") == "trash":
+                removed_dirs.update(event["item"]["dirs"])
+        remote_changed = {p for p, r in remote_state["files"].items()
+                          if r != self.state["files"].get(p)}
         # Blobs/tópicos/pastas remotos passam a ser conhecidos localmente.
+        for key in KEYS:
+            self.state[key] = remote_state[key]
+        for uid in list(self.state.get("purge_queue", {})):
+            if uid not in self.state["trash"]:
+                self.state["purge_queue"].pop(uid)
         self.state["blobs"] = remote_state["blobs"]
         self.state["dirs"] = remote_state["dirs"]
         for root, topic_id in remote_state["topics"].items():
@@ -1134,7 +1117,7 @@ class Engine:
                             "apaga do cofre. Para só liberar espaço, use "
                             f"`hades evict {path}`."
                         )
-                        await self._publish_delete(path, base)
+                        await self.delete_path(path, manual=True)
                         stats["deleted"] += 1
                     else:
                         self._set_cloud(path)
@@ -1162,12 +1145,21 @@ class Engine:
             int(self.state.get("last_event_id", 0)), max_seen
         )
         self.state.pop("local_known", None)
+        for directory in sorted(removed_dirs, reverse=True):
+            try:
+                self._safe_target(directory).rmdir()
+            except OSError:
+                pass
         # Cache: despeja o excedente após envios/downloads desta rodada.
         stats["evicted"] += len(self.enforce_cache_limit())
         self._save()
         changed = any(
             stats[k] for k in ("uploaded", "deleted", "conflicts")
         )
+        if maintenance:
+            reports = await self.cleanup_trash()
+            if reports:
+                stats["trash_processed"] = len(reports)
         if publish_manifest and changed:
             await self.publish_manifest()
         return stats
