@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.18.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.18.1).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -144,6 +144,23 @@ def run_gui(args) -> int:
     from tkinter.font import nametofont
 
     root = tk.Tk()
+
+    def button_cursor(event):
+        widget = event.widget
+        widget.configure(cursor="" if widget.instate(["disabled"]) else "hand2")
+
+    for kind in ("TButton", "TCheckbutton", "TRadiobutton"):
+        root.bind_class(kind, "<Enter>", button_cursor, add="+")
+
+    def row_cursor(event):
+        widget = event.widget
+        region = widget.identify_region(event.x, event.y)
+        if region == "separator":
+            return  # O Tk controla o cursor de redimensionamento.
+        clickable = region in ("tree", "cell") and widget.identify_row(event.y)
+        widget.configure(cursor="hand2" if clickable else "")
+
+    root.bind_class("Treeview", "<Motion>", row_cursor, add="+")
     root.tk.call("tk", "appname", "Cofre de Hades")
     family = nametofont("TkDefaultFont").actual("family")
     root.title(f"Cofre de Hades — v{__version__}")
@@ -1413,6 +1430,11 @@ def run_gui(args) -> int:
     except (ImportError, RuntimeError, tk.TclError) as exc:
         log(f"Arraste externo indisponível. Use Adicionar arquivo. {exc}")
 
+    def grid_cursor(event):
+        if not drag:
+            grid.canvas.configure(cursor="hand2" if grid.hit(event) else "")
+
+    grid.canvas.bind("<Motion>", grid_cursor, add="+")
     grid.canvas.bind("<ButtonPress-1>", start_drag)
     grid.canvas.bind("<B1-Motion>", drag_motion)
     grid.canvas.bind("<ButtonRelease-1>", finish_drag)
