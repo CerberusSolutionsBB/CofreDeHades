@@ -1,0 +1,30 @@
+name: Atualizar downloads do site
+on:
+  # Releases criadas com GITHUB_TOKEN não disparam o evento release.
+  workflow_run:
+    workflows: ["Release com executáveis"]
+    types: [completed]
+  release:
+    types: [published, released, edited]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
+
+concurrency: site-downloads
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Sincronizar a última versão estável com o GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 packaging/update_site.py
