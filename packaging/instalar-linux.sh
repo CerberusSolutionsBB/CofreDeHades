@@ -15,6 +15,13 @@ if [ ! -f "$BINARIO" ]; then
   exit 1
 fi
 
+# Valide o carregador antes de substituir uma instalação funcional.
+if ! "$BINARIO" --version; then
+  echo "O executável não iniciou. A instalação anterior foi preservada." >&2
+  echo "Confira a arquitetura x86_64 e a glibc (2.35 ou posterior) ou use o instalador pelo código-fonte." >&2
+  exit 1
+fi
+
 mkdir -p "$DESTINO_BIN" "$DESTINO_MENU"
 install -m 0755 "$BINARIO" "$DESTINO_BIN/cofre-de-hades"
 ln -sf "$DESTINO_BIN/cofre-de-hades" "$DESTINO_BIN/hades"

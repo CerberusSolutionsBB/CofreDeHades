@@ -65,6 +65,10 @@ TECHNOLOGIES = [
 
 # (versão, data, título, [mudanças])
 VERSIONS = [
+    ("0.24.1", "14/12/2026", "Compatibilidade do executável Linux", [
+        "Inclui os módulos do Pillow necessários à tela de acesso.",
+        "Compila e testa o executável no Ubuntu 22.04 com glibc 2.35.",
+    ]),
     ("0.24.0", "14/12/2026", "Menu lateral mais compacto", [
         "Barra lateral com menos espaçamento: itens de navegação e ações "
         "mais juntos, sem mudar o conteúdo nem a ordem.",

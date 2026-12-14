@@ -15,21 +15,31 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    # O Python e o bootloader precisam funcionar com a glibc da base mínima.
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Preparar ambiente Linux
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates libpython3.10 python3-venv python3-tk binutils xvfb xauth xdotool fonts-dejavu-core
+          getconf GNU_LIBC_VERSION
+          python3 -m venv /opt/hades-build
+          echo "/opt/hades-build/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Instalar dependências
         run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-tk
           python -m pip install --upgrade pip
           python -m pip install . pyinstaller pytest
       - name: Testes
         run: python -m pytest -q
       - name: Compilar executável
         run: python packaging/build.py
+      - name: Testar instalação e abertura da interface no executável
+        run: xvfb-run -a bash packaging/test-linux.sh
       - name: Empacotar
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"

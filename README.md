@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.24.0 (menu lateral mais compacto)
+# Cofre de Hades — v0.24.1 (compatibilidade do executável Linux)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -35,6 +35,16 @@ O programa mostra qual conta foi conectada e **pede confirmação de que é a
 dedicada antes de criar qualquer coisa**.
 
 ## Instalação (Linux e Mac)
+
+### Executável Linux
+
+O pacote Linux x86_64 é compilado no Ubuntu 22.04 com glibc 2.35.
+Consulte a versão local com `getconf GNU_LIBC_VERSION`. Extraia o pacote da
+[versão mais recente](https://github.com/CerberusSolutionsBB/CofreDeHades/releases/latest)
+e execute `./instalar-linux.sh` na pasta extraída. Não é necessário desinstalar
+a versão anterior. Para sistemas com glibc mais antiga, use o código-fonte.
+
+### Instalação pelo código-fonte
 
 Pré-requisito: **Python 3.10 ou mais novo**.
 

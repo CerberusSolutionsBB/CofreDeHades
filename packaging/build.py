@@ -25,6 +25,9 @@ HIDDEN_IMPORTS = [
     "watchdog",
     "qrcode",
     "PIL",
+    # ImageTk carrega a ponte com Tcl/Tk dinamicamente na primeira imagem.
+    "PIL._tkinter_finder",
+    "PIL._imagingtk",
     "tkinterdnd2",
 ]
 
