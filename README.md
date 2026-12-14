@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.24.1 (compatibilidade do executável Linux)
+# Cofre de Hades — v0.24.2 (compatibilidade do executável Linux)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
