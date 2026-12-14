@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.1).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.2).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -149,7 +149,7 @@ def run_gui(args) -> int:
         widget = event.widget
         widget.configure(cursor="" if widget.instate(["disabled"]) else "hand2")
 
-    for kind in ("TButton", "TCheckbutton", "TRadiobutton"):
+    for kind in ("TButton", "TCheckbutton", "TRadiobutton", "TMenubutton"):
         root.bind_class(kind, "<Enter>", button_cursor, add="+")
 
     def row_cursor(event):
@@ -345,17 +345,45 @@ def run_gui(args) -> int:
               style="Update.TLabel", anchor="w").pack(
         side="left", fill="x", expand=True)
 
-    footer = ttk.Frame(root, padding=(20, 10))
+    footer = ttk.Frame(root, padding=(14, 3))
     footer.pack(side="bottom", fill="x")
-    progress = ttk.Progressbar(footer, mode="indeterminate", length=90)
-    session_button = ttk.Menubutton(footer, text="Sessão")
-    session_button.pack(side="right", padx=(10, 0))
+    progress = ttk.Progressbar(footer, mode="indeterminate", length=48)
+    session_button = ttk.Menubutton(footer, text="Sessão", style="Footer.TMenubutton")
+    session_button.pack(side="right")
     session_menu = tk.Menu(session_button, tearoff=False)
     session_button.configure(menu=session_menu)
+    settings = ttk.Menubutton(footer, text="Visualização", style="Footer.TMenubutton")
+    settings.pack(side="right", padx=4)
+    refresh_button = add_button(footer, "atualizar", "↻", lambda: do_refresh(), "Footer.TButton")
+    refresh_button.pack(side="right")
     sync_label = tk.StringVar(value="Sincronização automática")
-    ttk.Label(footer, textvariable=sync_label, style="Muted.TLabel").pack(side="right", padx=8)
-    status_label = ttk.Label(footer, textvariable=status_var, anchor="w", width=1)
-    status_label.pack(fill="x", expand=True, side="left")
+    sync_text = ttk.Label(footer, textvariable=sync_label, style="Footer.TLabel")
+    sync_text.pack(side="right", padx=5)
+    search_info_var = tk.StringVar()
+    ttk.Label(footer, textvariable=search_info_var, style="Footer.TLabel").pack(side="left")
+    ttk.Separator(footer, orient="vertical").pack(side="left", fill="y", padx=10, pady=5)
+    status_label = ttk.Label(footer, anchor="w", width=1,
+                             style="Footer.TLabel")
+    status_label.pack(fill="x", expand=True, side="left", padx=(0, 6))
+    from tkinter.font import Font
+    footer_font = Font(font=font(False, -1))
+
+    def fit_status(*_):
+        text = status_var.get()
+        width = status_label.winfo_width() - 4
+        if footer_font.measure(text) > width:
+            lo, hi = 0, len(text)
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if footer_font.measure(text[:mid] + "…") <= width:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            text = text[:lo].rstrip() + "…"
+        status_label.configure(text=text)
+
+    status_label.bind("<Configure>", fit_status)
+    status_var.trace_add("write", fit_status)
     main = ttk.Frame(root)
     main.pack(fill="both", expand=True, padx=(20, 14))
     search = ttk.Frame(main)
@@ -384,11 +412,6 @@ def run_gui(args) -> int:
     search_entry.bind("<FocusOut>", search_hint)
     search_var.trace_add("write", search_hint)
     search_hint()
-    bar = ttk.Frame(main)
-    bar.pack(side="bottom", fill="x", pady=(10, 0))
-    search_info_var = tk.StringVar()
-    add_button(bar, "atualizar", "↻  Atualizar", lambda: do_refresh()).pack(side="right")
-    ttk.Label(bar, textvariable=search_info_var, style="Muted.TLabel").pack(side="left")
     tree_frame = ttk.Frame(main)
     tree_frame.pack(fill="both", expand=True)
     inspector = ttk.Frame(tree_frame, style="Panel.TFrame", padding=(12, 14))
@@ -480,7 +503,9 @@ def run_gui(args) -> int:
             popup.update_idletasks()
             x = min(widget.winfo_rootx(), widget.winfo_screenwidth() - popup.winfo_reqwidth() - 8)
             y = widget.winfo_rooty() + widget.winfo_height() + 5
-            popup.geometry(f"+{max(0, x)}+{y}")
+            if y + popup.winfo_reqheight() > widget.winfo_screenheight() - 30:
+                y = widget.winfo_rooty() - popup.winfo_reqheight() - 5
+            popup.geometry(f"+{max(0, x)}+{max(0, y)}")
             popup.deiconify()
             popup.lift()
 
@@ -503,6 +528,8 @@ def run_gui(args) -> int:
             return "Subir uma pasta (Backspace)"
         return "Voltar · Você já está na pasta principal"
 
+    tooltip(refresh_button, lambda: "Atualizar arquivos (F5)")
+    tooltip(status_label, status_var.get)
     tooltip(sidebar_button, lambda: "Ocultar barra lateral" if panel.winfo_manager() else "Mostrar barra lateral")
     tooltip(clear_button, lambda: "Limpar busca (Esc)")
     tooltip(avatar_button, lambda: avatar_button.cget("text"))
@@ -1129,8 +1156,6 @@ def run_gui(args) -> int:
         apply_appearance()
         set_status(f"Tema {theme_name[0]} de alto contraste ativado.")
 
-    settings = ttk.Menubutton(bar, text="Visualização")
-    settings.pack(side="right", padx=8)
     view = tk.Menu(settings, tearoff=False)
     settings.configure(menu=view)
     view.add_command(label="Lixeira", command=recycle.open)
@@ -1257,7 +1282,22 @@ def run_gui(args) -> int:
         style.configure("Panel.TLabel", background=tint)
         style.configure("Title.TLabel", font=font(True, 5))
         style.configure("Empty.TLabel", font=font(True, 2), anchor="center")
-        style.configure("Muted.TLabel", foreground=theme["suave"])
+        small = font(False, -1)
+        footer_font.configure(size=size - 1)
+        fit_status()
+        style.configure("Footer.TLabel", font=small, foreground=theme["suave"])
+        style.layout("Footer.TMenubutton", [("Menubutton.focus", {"sticky": "nswe", "children": [
+            ("Menubutton.padding", {"sticky": "nswe", "children": [
+                ("Menubutton.indicator", {"side": "right"}),
+                ("Menubutton.label", {"side": "left"})]})]})])
+        for kind in ("Footer.TButton", "Footer.TMenubutton"):
+            style.configure(kind, font=small, foreground=theme["suave"], background=bg,
+                            arrowcolor=theme["suave"], arrowsize=8, padding=(5, 4),
+                            relief="flat", borderwidth=0)
+            style.map(kind, background=[("active", tint), ("!active", bg)],
+                      foreground=[("disabled", edge), ("active", accent)],
+                      focuscolor=[("focus", accent)])
+        set_symbol(refresh_button, "arrow.clockwise", theme["suave"], size + 2)
 
         search_entry.configure(font=font())
         style.configure("TEntry", fieldbackground=bg, insertcolor=fg, padding=5)
@@ -1664,7 +1704,7 @@ def run_gui(args) -> int:
     root.after(SYNC_INTERVAL_MS, periodic_sync)
     apply_appearance()
     refresh()
-    set_status("Arraste arquivos ou pastas para o cofre ou use o botão direito para ver opções.")
+    set_status("Clique com o botão direito para ver opções.")
     focus_files()
     root.after(120, poll_done)
     # Verificação automática de atualização: em segundo plano, no
