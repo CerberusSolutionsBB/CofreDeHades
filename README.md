@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.23.0 (Mostrar na pasta e Propriedades aviso leve)
+# Cofre de Hades — v0.24.0 (menu lateral mais compacto)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,

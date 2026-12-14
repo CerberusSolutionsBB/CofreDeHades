@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.23.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.24.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -273,7 +273,7 @@ def run_gui(args) -> int:
     sidebar = ttk.Frame(body, style="Panel.TFrame")
     sidebar.pack(side="left", fill="y")
     ttk.Frame(sidebar, style="Line.TFrame", width=1).pack(side="right", fill="y")
-    panel = ttk.Frame(sidebar, style="Panel.TFrame", padding=(12, 16))
+    panel = ttk.Frame(sidebar, style="Panel.TFrame", padding=(10, 12))
     panel.pack(side="left", fill="y")
     content = ttk.Frame(body)
     content.pack(side="left", fill="both", expand=True)
@@ -298,24 +298,24 @@ def run_gui(args) -> int:
     for key, icon in zip(sections, ("☁", "★", "▣", "▤", "▧", "▶")):
         if key == "home":
             ttk.Label(panel, text="NAVEGAÇÃO", style="Caption.TLabel").pack(
-                anchor="w", padx=10, pady=(0, 6))
+                anchor="w", padx=8, pady=(0, 3))
         if key == "docs":
             ttk.Label(panel, text="CATEGORIAS", style="Caption.TLabel").pack(
-                anchor="w", padx=10, pady=(16, 6))
+                anchor="w", padx=8, pady=(12, 3))
         nav[key] = ttk.Button(panel, text=f"{icon}    {sections[key]}", style="Nav.TButton",
                               command=lambda k=key: navigate(k))
-        nav[key].pack(fill="x", pady=1)
+        nav[key].pack(fill="x")
     ttk.Label(panel, text="SISTEMA", style="Caption.TLabel").pack(
-        anchor="w", padx=10, pady=(16, 6))
+        anchor="w", padx=8, pady=(12, 3))
     trash_button = ttk.Button(panel, text="Lixeira", style="Nav.TButton",
                               command=lambda: recycle.open())
-    trash_button.pack(fill="x", pady=1)
+    trash_button.pack(fill="x")
     settings_button = ttk.Button(panel, text="⚙    Configurações", style="Nav.TButton",
                command=lambda: recycle.open(settings=True))
-    settings_button.pack(fill="x", pady=1)
+    settings_button.pack(fill="x")
     about_button = ttk.Button(panel, text="ⓘ    Sobre", style="Nav.TButton",
                               command=lambda: about.open())
-    about_button.pack(fill="x", pady=1)
+    about_button.pack(fill="x")
     update_auto_var = tk.BooleanVar(
         value=cfgmod.load_config().update_check_enabled)
 
@@ -327,7 +327,7 @@ def run_gui(args) -> int:
                    + ("ligada (1 vez por dia, só avisa)."
                       if cfg.update_check_enabled else "desligada."))
 
-    ttk.Frame(panel, style="Line.TFrame", height=1).pack(fill="x", pady=12, padx=4)
+    ttk.Frame(panel, style="Line.TFrame", height=1).pack(fill="x", pady=8, padx=6)
     breadcrumb_var = tk.StringVar()
     subtitle_var = tk.StringVar()
     search_var = tk.StringVar()
@@ -674,7 +674,7 @@ def run_gui(args) -> int:
 
     actions = ttk.Frame(panel, style="Panel.TFrame")
 
-    ttk.Label(actions, text="ITEM SELECIONADO", style="Caption.TLabel").pack(anchor="w", padx=10, pady=(0, 6))
+    ttk.Label(actions, text="ITEM SELECIONADO", style="Caption.TLabel").pack(anchor="w", padx=8, pady=(0, 4))
     for key, title, callback, kind in [
         ("abrir", "Abrir", lambda: do_open(), "TButton"),
         ("baixar", "Baixar", lambda: do_download(), "TButton"),
@@ -684,9 +684,9 @@ def run_gui(args) -> int:
     ]:
         add_button(actions, key, title, callback,
                    "Action.TButton" if kind == "TButton" else kind).pack(
-            fill="x", pady=1)
-    storage = ttk.Frame(panel, style="Storage.TFrame", padding=(14, 12))
-    storage.pack(side="bottom", fill="x", pady=(12, 0))
+            fill="x")
+    storage = ttk.Frame(panel, style="Storage.TFrame", padding=(12, 10))
+    storage.pack(side="bottom", fill="x", pady=(10, 0))
     ttk.Label(storage, text="Armazenamento local", style="StorageTitle.TLabel").pack(anchor="w")
     ttk.Label(storage, textvariable=cache_var, style="StorageText.TLabel").pack(
         anchor="w", pady=(2, 8))
@@ -1483,13 +1483,13 @@ def run_gui(args) -> int:
                     bg, muted, font(), padding=(8, 6))
         # Itens de navegação lateral: pílula ao passar e ao estar ativo.
         skin.button("Nav.TButton", tint, tint, fg, hover, hover, accent, tint, muted,
-                    font(), padding=(10, 5))
+                    font(), padding=(8, 3))
         skin.button("Action.TButton", tint, tint, fg, hover, hover, accent, tint, muted,
-                    font(), padding=(10, 5))
+                    font(), padding=(8, 3))
         skin.button("NavDanger.TButton", tint, tint, danger, p["danger_soft"],
-                    p["danger_soft"], danger, tint, muted, font(), padding=(10, 5))
+                    p["danger_soft"], danger, tint, muted, font(), padding=(8, 3))
         skin.button("Active.TButton", soft, soft, accent, soft, soft, accent, soft,
-                    muted, font(True), padding=(10, 5))
+                    muted, font(True), padding=(8, 3))
         for kind in ("Nav.TButton", "Action.TButton", "NavDanger.TButton", "Active.TButton"):
             style.configure(kind, anchor="w")
 

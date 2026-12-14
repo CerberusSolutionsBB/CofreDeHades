@@ -65,6 +65,12 @@ TECHNOLOGIES = [
 
 # (versão, data, título, [mudanças])
 VERSIONS = [
+    ("0.24.0", "14/12/2026", "Menu lateral mais compacto", [
+        "Barra lateral com menos espaçamento: itens de navegação e ações "
+        "mais juntos, sem mudar o conteúdo nem a ordem.",
+        "Botões de navegação e do item selecionado mais finos para ver mais "
+        "arquivos na mesma janela.",
+    ]),
     ("0.23.0", "14/12/2026", "Mostrar na pasta e Propriedades aviso leve", [
         "Menu de contexto com \"Mostrar na pasta\": abre o gerenciador de "
         "arquivos na pasta do arquivo baixado (baixa antes se estiver só na nuvem).",
