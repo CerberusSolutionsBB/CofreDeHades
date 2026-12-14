@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.1).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;

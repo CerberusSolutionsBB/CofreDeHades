@@ -122,13 +122,58 @@ def run_access(root, args, worker_type, font, version):
     from tkinter import ttk, messagebox
     import webbrowser
     import qrcode
-    from PIL import ImageTk
+    from PIL import Image, ImageDraw, ImageTk
+    from .mac_visuals import dark_appearance
     from queue import Empty
 
     window = tk.Toplevel(root)
     window.withdraw()
     window.title(f"Cofre de Hades — v{version}")
     window.resizable(False, False)
+    dark = dark_appearance()
+    bg, fg = ("#202124", "#fafafa") if dark else ("#ffffff", "#1c1c1e")
+    field = "#303238" if dark else "#f7f8fa"
+    accent = "#9acaff" if dark else "#004eaa"
+    edge = "#9197a1" if dark else "#737982"
+    secondary = "#41454d" if dark else "#e7ebf1"
+    style = ttk.Style(root)
+    previous_theme = style.theme_use()
+    style.theme_create("access", parent="clam")
+    style.theme_use("access")
+    style.configure(".", background=bg, foreground=fg, font=font(False, 1))
+    style.configure("TEntry", fieldbackground=field, foreground=fg, insertcolor=fg,
+                    padding=(8, 5), bordercolor=edge, lightcolor=field, darkcolor=field)
+    style.map("TEntry", bordercolor=[("focus", accent)], lightcolor=[("focus", accent)],
+              darkcolor=[("focus", accent)])
+    style.map("TCheckbutton", background=[("active", bg)], foreground=[("active", fg)])
+    tiles = []
+
+    def tile(fill, stroke):
+        image = Image.new("RGB", (72, 72), bg)
+        ImageDraw.Draw(image).rounded_rectangle((0, 0, 71, 71), radius=21,
+                                                 fill=fill, outline=stroke, width=3)
+        tiles.append(ImageTk.PhotoImage(image.resize((24, 24), Image.Resampling.LANCZOS)))
+        return tiles[-1]
+
+    def button_style(name, fill, hover, text, border):
+        element = name + ".surface"
+        style.element_create(element, "image", tile(fill, border),
+                             ("pressed", tile(hover, accent)), ("active", tile(hover, border)),
+                             border=8, sticky="nswe")
+        style.layout(name, [(element, {"sticky": "nswe", "children": [
+            ("Button.focus", {"sticky": "nswe", "children": [
+                ("Button.padding", {"sticky": "nswe", "children": [
+                    ("Button.label", {"sticky": "nswe"})]})]})]})])
+        style.configure(name, foreground=text, focuscolor=text, anchor="center",
+                        width=0, font=font(True, 1), padding=(9, 3))
+
+    hover = "#505662" if dark else "#d5e3f5"
+    button_style("TButton", secondary, hover, fg, secondary)
+    button_style("Eye.TButton", field, hover, accent, edge)
+    button_style("Primary.TButton", "#075ec7", "#004da9", "#ffffff", "#075ec7")
+    button_style("Link.TButton", bg, field, accent, bg)
+    style.configure("Link.TButton", padding=(1, 2))
+    style.configure("Eye.TButton", padding=(5, 1))
     card = ttk.Frame(window, padding=26)
     card.pack(fill="both", expand=True)
     worker = None
@@ -195,9 +240,9 @@ def run_access(root, args, worker_type, font, version):
         row.pack(fill="x", pady=(5, 12))
         private = label != "App api_id"
         entry = ttk.Entry(row, show="•" if private else "", font=font(False, 3))
-        entry.pack(side="left", fill="x", expand=True, ipady=4)
+        entry.pack(side="left", fill="both", expand=True, ipady=3)
         if private:
-            icons = [toolbar_icon(icon, "#5782a8", 21) for icon in ("eye", "eye_off")]
+            icons = [toolbar_icon(icon, accent, 28) for icon in ("eye", "eye_off")]
 
             def toggle():
                 visible = bool(entry.cget("show"))
@@ -205,9 +250,9 @@ def run_access(root, args, worker_type, font, version):
                 button.configure(image=icons[int(visible)], text="Ocultar" if visible else "Mostrar")
                 entry.focus_set()
 
-            button = ttk.Button(row, text="Mostrar", image=icons[0], compound="none",
-                                width=3, command=toggle)
-            button.pack(side="right", padx=(6, 0))
+            button = ttk.Button(row, text="Mostrar", image=icons[0], compound="left",
+                                style="Eye.TButton", width=8, command=toggle)
+            button.pack(side="right", fill="y", padx=(8, 0))
         return entry
 
     def draw(step, answer=None, **data):
@@ -270,7 +315,7 @@ def run_access(root, args, worker_type, font, version):
         if step == "kit":
             ttk.Label(card, text=data["kit"], wraplength=400, font=font(True, 4)).pack(pady=10)
             ttk.Checkbutton(card, text="Guardei o kit em um local seguro", variable=saved).pack(anchor="w")
-        feedback = ttk.Label(card, text=data.get("error", ""), foreground="#ca4747",
+        feedback = ttk.Label(card, text=data.get("error", ""), foreground="#ff9999" if dark else "#ac1625",
                              wraplength=405, font=font(False, 1))
         feedback.pack(anchor="w", pady=(2, 10))
 
@@ -295,17 +340,17 @@ def run_access(root, args, worker_type, font, version):
         if step in ("unlock", "recovery", "account"):
             alt = {"unlock": "Usar kit de recuperação", "recovery": "Usar senha",
                    "account": "Escolher outra conta"}[step]
-            ttk.Button(card, text=alt, command=lambda: reply(None)).pack(anchor="w", pady=(0, 8))
+            ttk.Button(card, text=alt, style="Link.TButton", command=lambda: reply(None)).pack(anchor="w", pady=(0, 8))
         buttons = ttk.Frame(card)
         buttons.pack(fill="x")
         if step in ("credentials", "qr", "unlock", "recovery", "telegram"):
-            ttk.Button(buttons, text="Como entrar?", command=help_access).pack(side="left")
+            ttk.Button(buttons, text="Como entrar?", style="Link.TButton", command=help_access).pack(side="left")
         if step == "error":
             ttk.Button(buttons, text="Editar credenciais", command=lambda: start(True)).pack(side="left")
         if answer is not None or step == "error":
             action = {"mismatch": "Trocar conta", "error": "Tentar novamente", "account": "Confirmar conta",
                       "unlock": "Desbloquear", "kit": "Finalizar", "create": "Criar cofre"}.get(step, "Continuar")
-            ttk.Button(buttons, text=action, default="active", command=submit).pack(side="right")
+            ttk.Button(buttons, text=action, style="Primary.TButton", default="active", command=submit).pack(side="right")
             if step not in ("account", "mismatch", "import"):
                 window.bind("<Return>", lambda _: submit())
         ttk.Button(buttons, text="Cancelar", command=close).pack(side="right", padx=8)
@@ -323,4 +368,5 @@ def run_access(root, args, worker_type, font, version):
     window.lift()
     window.grab_set()
     root.wait_window(window)
+    style.theme_use(previous_theme)
     return worker
