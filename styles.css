@@ -131,6 +131,11 @@ code {
 }
 .nav__toggle span { width: 22px; height: 2px; background: var(--text); border-radius: 2px; transition: transform 0.2s ease, opacity 0.2s ease; }
 
+@media (max-width: 1100px) {
+  .nav__links { gap: 0.9rem; }
+  .nav__links a:not(.btn) { font-size: 0.9rem; }
+}
+
 /* ---------- Herói ---------- */
 .hero { position: relative; overflow: hidden; padding: 10.5rem 0 6rem; }
 .hero__glow {
@@ -324,6 +329,18 @@ code {
 }
 .step p { color: var(--text-dim); font-size: 0.97rem; margin-top: 0.5rem; }
 
+/* ---------- Pasta montada ---------- */
+.mount {
+  display: grid; grid-template-columns: 0.9fr 1.1fr;
+  gap: 3rem; margin-top: 3rem; align-items: center;
+}
+.mount__window { position: relative; width: 100%; bottom: auto; right: auto; }
+.mount__points { display: grid; gap: 1.6rem; }
+.mount__point { padding-left: 1.4rem; border-left: 3px solid var(--ember); }
+.mount__point h3 { margin-bottom: 0.4rem; }
+.mount__point p { color: var(--text-dim); font-size: 0.99rem; }
+.mount__point strong { color: var(--text); }
+
 /* ---------- Segurança ---------- */
 .security__cols {
   display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem;
@@ -452,6 +469,7 @@ code {
   .features { grid-template-columns: repeat(2, 1fr); }
   .steps { grid-template-columns: 1fr; }
   .strip__inner { grid-template-columns: repeat(2, 1fr); gap: 1.6rem; }
+  .mount { grid-template-columns: 1fr; gap: 2.2rem; }
 }
 @media (max-width: 720px) {
   .nav__toggle { display: flex; }

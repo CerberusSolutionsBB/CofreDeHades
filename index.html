@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -36,6 +36,7 @@
         <a href="#baixar">Baixar</a>
         <a href="#recursos">Recursos</a>
         <a href="#como-funciona">Como funciona</a>
+        <a href="#pasta-montada">Pasta montada</a>
         <a href="#seguranca">Segurança</a>
         <a href="#planos">Planos</a>
         <a href="#faq">Dúvidas</a>
@@ -104,12 +105,12 @@
 
   <!-- ============ BAIXAR ============
     Ao lançar uma versão nova, atualize os dois links abaixo
-    (troque v0.22.0 pela tag nova) e o número da versão exibido. -->
+    (troque v0.23.0 pela tag nova) e o número da versão exibido. -->
   <section class="section section--alt" id="baixar">
     <div class="container">
       <p class="eyebrow reveal">Download</p>
       <h2 class="reveal">Baixe, instale e tranque seus arquivos</h2>
-      <p class="section__lead reveal">Executáveis prontos — sem precisar de Python, git ou conhecimento técnico. Versão <strong>v0.22.0</strong>.</p>
+      <p class="section__lead reveal">Executáveis prontos — sem precisar de Python, git ou conhecimento técnico. Versão <strong>v0.23.0</strong>.</p>
 
       <div class="downloads">
         <article class="download reveal">
@@ -122,7 +123,7 @@
             <li>Arraste <strong>Cofre de Hades.app</strong> para a pasta Aplicativos.</li>
             <li>Na primeira abertura, clique com o botão direito no aplicativo e escolha <strong>Abrir</strong>.</li>
           </ol>
-          <a href="https://github.com/CerberusSolutionsBB/CofreDeHades/releases/download/v0.22.0/cofre-de-hades-v0.22.0-macos.zip" class="btn btn--primary btn--block">Baixar para Mac</a>
+          <a href="https://github.com/CerberusSolutionsBB/CofreDeHades/releases/download/v0.23.0/cofre-de-hades-v0.23.0-macos.zip" class="btn btn--primary btn--block">Baixar para Mac</a>
           <p class="download__extra">Para a pasta no Finder, instale o <a href="https://macfuse.github.io/" target="_blank" rel="noopener">macFUSE</a> (gratuito).</p>
         </article>
 
@@ -136,7 +137,7 @@
             <li>Rode <code>./instalar-linux.sh</code> dentro da pasta.</li>
             <li>Abra <strong>Cofre de Hades</strong> no menu de aplicativos ou digite <code>hades gui</code>.</li>
           </ol>
-          <a href="https://github.com/CerberusSolutionsBB/CofreDeHades/releases/download/v0.22.0/cofre-de-hades-v0.22.0-linux-x86_64.tar.gz" class="btn btn--primary btn--block">Baixar para Linux</a>
+          <a href="https://github.com/CerberusSolutionsBB/CofreDeHades/releases/download/v0.23.0/cofre-de-hades-v0.23.0-linux-x86_64.tar.gz" class="btn btn--primary btn--block">Baixar para Linux</a>
           <p class="download__extra">Para a pasta montada: <code>sudo apt install fuse3 libfuse2</code>.</p>
         </article>
       </div>
@@ -223,8 +224,50 @@
     </div>
   </section>
 
+  <!-- ============ PASTA MONTADA ============ -->
+  <section class="section" id="pasta-montada">
+    <div class="container">
+      <p class="eyebrow reveal">Pasta montada</p>
+      <h2 class="reveal">O cofre inteiro como uma pasta do seu computador</h2>
+      <p class="section__lead reveal">
+        A pasta montada é o jeito mais natural de usar o Cofre de Hades: uma pasta
+        comum do sistema — <code>~/cofre-de-hades</code> no Linux,
+        <code>~/CofreDeHades</code> no Mac — que na verdade é o seu cofre
+        criptografado aberto na hora.
+      </p>
+      <div class="mount">
+        <div class="mount__demo reveal" aria-hidden="true">
+          <div class="hero__window mount__window">
+            <div class="hero__window-bar"><i></i><i></i><i></i><span>Gerenciador de arquivos</span></div>
+            <div class="hero__window-body">
+              <div class="row"><span class="dot dot--pin"></span> Contrato.pdf <em>neste computador</em></div>
+              <div class="row"><span class="dot dot--ok"></span> Viagem/ <em>só na nuvem</em></div>
+              <div class="row"><span class="dot dot--ok"></span> Impostos/2026/ <em>só na nuvem</em></div>
+              <div class="row"><span class="dot dot--cache"></span> Currículo.docx <em>neste computador</em></div>
+              <div class="row row--encrypted">volume: Cofre de Hades · criptografado de ponta a ponta</div>
+            </div>
+          </div>
+        </div>
+        <div class="mount__points">
+          <div class="mount__point reveal">
+            <h3>Tudo aparece, nada ocupa espaço à toa</h3>
+            <p>Todos os arquivos e pastas do cofre aparecem na pasta — inclusive os que estão só na nuvem. O conteúdo <strong>baixa na hora em que você abre</strong> o arquivo; até lá, ele não ocupa espaço no disco.</p>
+          </div>
+          <div class="mount__point reveal">
+            <h3>Trabalhe como de costume</h3>
+            <p>Criar, editar, renomear, mover e apagar dentro da pasta reflete no cofre: tudo sobe criptografado e sincroniza com os seus outros computadores, como um drive de nuvem — mas guardado na sua conta dedicada do Telegram.</p>
+          </div>
+          <div class="mount__point reveal">
+            <h3>Como ativar</h3>
+            <p>No Linux, instale o suporte com <code>sudo apt install fuse3 libfuse2</code> e rode <code>hades mount</code>. No Mac, instale o <a href="https://macfuse.github.io/" target="_blank" rel="noopener">macFUSE</a> (gratuito) e a pasta aparece no Finder como um volume chamado <strong>Cofre de Hades</strong>. Para desmontar, <code>hades umount</code>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ SEGURANÇA ============ -->
-  <section class="section" id="seguranca">
+  <section class="section section--alt" id="seguranca">
     <div class="container security">
       <div class="reveal">
         <p class="eyebrow">Segurança</p>
@@ -260,7 +303,7 @@
   </section>
 
   <!-- ============ PLANOS ============ -->
-  <section class="section section--alt" id="planos">
+  <section class="section" id="planos">
     <div class="container">
       <p class="eyebrow reveal">Planos</p>
       <h2 class="reveal">Comece de graça. Escale por R$ 9,90/mês.</h2>
@@ -318,6 +361,10 @@
         <p>Porque a conta do cofre fica com privacidade fechada, sem conversas, sem grupos. O programa mostra qual conta está conectada e pede confirmação de que é a dedicada antes de criar qualquer coisa. Assim a conta pessoal nunca se mistura com o cofre.</p>
       </details>
       <details class="faq reveal">
+        <summary>O que é a pasta montada?</summary>
+        <p>É uma pasta comum do seu computador — <code>~/cofre-de-hades</code> no Linux, <code>~/CofreDeHades</code> no Mac — que mostra o cofre inteiro, inclusive arquivos que estão só na nuvem. Nada ocupa espaço até você abrir: o conteúdo baixa na hora e as edições sincronizam de volta, criptografadas. Ela usa o FUSE (Linux) ou o macFUSE (Mac) para existir; sem eles, a interface gráfica continua funcionando normalmente.</p>
+      </details>
+      <details class="faq reveal">
         <summary>Funciona no Windows?</summary>
         <p>Hoje o Cofre de Hades roda em Linux e macOS — inclusive com a pasta montada no gerenciador de arquivos e no Finder. O Windows está no radar; assinantes do Pro votam nos próximos recursos.</p>
       </details>
@@ -356,6 +403,7 @@
       </div>
       <nav class="footer__links" aria-label="Links do rodapé">
         <a href="#baixar">Baixar</a>
+        <a href="#pasta-montada">Pasta montada</a>
         <a href="#recursos">Recursos</a>
         <a href="#planos">Planos</a>
         <a href="#faq">Dúvidas</a>
@@ -367,6 +415,6 @@
     </div>
   </footer>
 
-  <script src="script.js?v=2"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>
