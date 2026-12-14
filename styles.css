@@ -228,6 +228,54 @@ code {
 .strip__inner strong { font-family: var(--font-display); font-size: 1.7rem; color: var(--ember-soft); }
 .strip__inner span { color: var(--text-dim); font-size: 0.9rem; }
 
+/* ---------- Download ---------- */
+.downloads {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 460px));
+  justify-content: center; gap: 1.6rem;
+  margin-top: 3rem;
+}
+.download {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2rem 1.9rem;
+  display: flex; flex-direction: column;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.download:hover { transform: translateY(-4px); border-color: rgba(255, 107, 53, 0.45); }
+.download__head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.4rem; }
+.download__icon {
+  width: 46px; height: 46px; flex: none;
+  color: var(--ember);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px;
+}
+.download__meta { color: var(--text-dim); font-size: 0.86rem; margin-top: 0.15rem; }
+.download__steps {
+  list-style: none; counter-reset: passo;
+  display: grid; gap: 0.7rem;
+  margin-bottom: 1.8rem;
+  color: var(--text-dim); font-size: 0.97rem;
+}
+.download__steps li { counter-increment: passo; padding-left: 2.1rem; position: relative; }
+.download__steps li::before {
+  content: counter(passo);
+  position: absolute; left: 0; top: 0.05rem;
+  width: 1.45rem; height: 1.45rem;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--ember-soft);
+  font-family: var(--font-display);
+  font-size: 0.8rem; font-weight: 700;
+}
+.download .btn { margin-top: auto; }
+.download__extra { color: var(--text-dim); font-size: 0.86rem; margin-top: 0.9rem; text-align: center; }
+.downloads__alt { text-align: center; color: var(--text-dim); font-size: 0.95rem; margin-top: 2rem; }
+
 /* ---------- Recursos ---------- */
 .features {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem;
@@ -421,7 +469,7 @@ code {
   .nav__toggle--open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
   .nav__toggle--open span:nth-child(2) { opacity: 0; }
   .nav__toggle--open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
-  .security__cols, .pricing { grid-template-columns: 1fr; }
+  .security__cols, .pricing, .downloads { grid-template-columns: 1fr; }
   .features { grid-template-columns: 1fr; }
   .hero { padding-top: 8.5rem; }
   .section { padding: 4.5rem 0; }
