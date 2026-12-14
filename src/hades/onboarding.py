@@ -188,6 +188,28 @@ def run_access(root, args, worker_type, font, version):
             draw(step, answer, **details)
         window.after(60, poll)
 
+    def add_field(label):
+        from .icons import toolbar_icon
+        ttk.Label(card, text=label, font=font(True, 1)).pack(anchor="w")
+        row = ttk.Frame(card)
+        row.pack(fill="x", pady=(5, 12))
+        private = label != "App api_id"
+        entry = ttk.Entry(row, show="•" if private else "", font=font(False, 3))
+        entry.pack(side="left", fill="x", expand=True, ipady=4)
+        if private:
+            icons = [toolbar_icon(icon, "#5782a8", 21) for icon in ("eye", "eye_off")]
+
+            def toggle():
+                visible = bool(entry.cget("show"))
+                entry.configure(show="" if visible else "•")
+                button.configure(image=icons[int(visible)], text="Ocultar" if visible else "Mostrar")
+                entry.focus_set()
+
+            button = ttk.Button(row, text="Mostrar", image=icons[0], compound="none",
+                                width=3, command=toggle)
+            button.pack(side="right", padx=(6, 0))
+        return entry
+
     def draw(step, answer=None, **data):
         for widget in card.winfo_children():
             widget.destroy()
@@ -243,12 +265,7 @@ def run_access(root, args, worker_type, font, version):
             "unlock": ["Senha do cofre"], "recovery": ["Kit de recuperação"],
             "create": ["Nova senha do cofre", "Repita a senha"],
         }
-        entries = []
-        for label in fields.get(step, []):
-            ttk.Label(card, text=label, font=font(True, 1)).pack(anchor="w")
-            entry = ttk.Entry(card, show="" if label == "App api_id" else "•", font=font(False, 3))
-            entry.pack(fill="x", pady=(5, 12), ipady=4)
-            entries.append(entry)
+        entries = [add_field(label) for label in fields.get(step, [])]
         saved = tk.BooleanVar(window)
         if step == "kit":
             ttk.Label(card, text=data["kit"], wraplength=400, font=font(True, 4)).pack(pady=10)

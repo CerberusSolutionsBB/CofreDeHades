@@ -492,6 +492,25 @@ class Engine(TrashMixin):
             raise crypto.VaultError(f"a pasta não está vazia: {path}")
         await self.delete_path(path)
 
+    @staticmethod
+    def can_move(source: str, folder: str) -> bool:
+        path, dest = canonical(source), canonical(folder)
+        return bool(path and dest != path and not dest.startswith(path + "/")
+                    and dest != path.rpartition("/")[0])
+
+    async def move_item(self, source: str, folder: str) -> None:
+        """Move o item inteiro, sem substituir ou mesclar itens existentes."""
+        if not self.can_move(source, folder):
+            raise crypto.VaultError("Escolha outra pasta fora da origem.")
+        await self.sync_once(maintenance=False)
+        if folder and not self.is_dir(folder):
+            raise crypto.VaultError("A pasta de destino não existe mais.")
+        name = source.rsplit("/", 1)[-1]
+        if any(canonical(e["name"]) == canonical(name) for e in self.list_entries(folder)):
+            raise crypto.VaultError("Já existe um item com esse nome na pasta de destino.")
+        dest = f"{folder}/{name}" if folder else name
+        await self.rename_path(source, dest)
+
     async def rename_item(self, old: str, name: str) -> str:
         """Renomeia no mesmo diretório, conferindo o destino após sincronizar."""
         name = name.strip()
@@ -563,6 +582,9 @@ class Engine(TrashMixin):
             prefix = old + "/"
             removed = sorted(d for d in self.directories() if d == old or d.startswith(prefix))
             added = [new + d[len(old):] for d in removed]
+            parent = old.rpartition("/")[0]
+            if parent and parent != new.rpartition("/")[0]:
+                added.append(parent)
             changes = {}
             moves = {}
             for path, child in self.state["files"].items():

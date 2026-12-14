@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.17.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.18.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -872,7 +872,7 @@ def run_gui(args) -> int:
                         "purge": "Consulte o histórico de exclusões na Lixeira.",
                         "retention": "Configurações da lixeira salvas.",
                         "adicionar": "Arquivo guardado no cofre.",
-                        "mover": "Arquivo movido.",
+                        "mover": "Item movido.",
                         "rename": f"Renomeado para {result}" if tag == "rename" else "",
                         "nova_pasta": "Pasta criada.",
                         "colar": "Colado.",
@@ -1205,7 +1205,7 @@ def run_gui(args) -> int:
         tree.column("tamanho", width=size * 9)
         root.minsize(880 + (size-10)*38, 690 + (size-10)*21)
 
-    # Durante o arraste, mantenha a seleção no arquivo de origem.
+    # Durante o arraste, mantenha a seleção no item de origem.
     drag = {}
 
     def clear_selection():
@@ -1231,23 +1231,25 @@ def run_gui(args) -> int:
                 return
             iid = tree.identify_row(event.y)
         item = rows.get(iid)
-        if item and not item["is_dir"]:
+        if item:
             drag.update(path=item["path"], x=event.x, y=event.y)
 
     def drop_target(event):
         widget = root.winfo_containing(event.x_root, event.y_root)
+        iid = None
         if widget == action_buttons["voltar"] and folder[0]:
-            return folder[0].rpartition("/")[0], None
-        if widget == grid.canvas:
-            iid = grid.hit(event)
-            if iid and rows[iid]["is_dir"]:
-                return rows[iid]["path"], iid
-        if widget == tree and tree.identify_region(event.x, event.y) == "cell":
-            iid = tree.identify_row(event.y)
-            item = rows.get(iid)
-            if item and item["is_dir"]:
-                return item["path"], iid
-        return None, None
+            target = folder[0].rpartition("/")[0]
+        elif widget in (grid.canvas, tree):
+            iid = item_at(widget, event.x_root - widget.winfo_rootx(),
+                          event.y_root - widget.winfo_rooty())
+            if not iid or not rows[iid]["is_dir"]:
+                return None, None
+            target = rows[iid]["path"]
+        else:
+            return None, None
+        if not engine.can_move(drag["path"], target):
+            return None, None
+        return target, iid
 
     def highlight_drop(iid):
         previous = drag.get("highlight")
@@ -1294,8 +1296,7 @@ def run_gui(args) -> int:
         cancel_drag()
         if target is not None and not busy[0]:
             name = source.rsplit("/", 1)[-1]
-            dest = f"{target}/{name}" if target else name
-            run_operation("mover", engine.rename_path(source, dest),
+            run_operation("mover", engine.move_item(source, target),
                           f"Movendo {name}…")
 
     def item_at(widget, x, y):
@@ -1533,7 +1534,7 @@ def run_gui(args) -> int:
     def periodic_sync():
         if closing:
             return
-        if not busy[0] and not exit_pending.is_set() and root.grab_current() is None:
+        if not drag and not busy[0] and not exit_pending.is_set() and root.grab_current() is None:
             run_operation("auto", synchronize(worker), "Sincronizando…")
         root.after(SYNC_INTERVAL_MS, periodic_sync)
 

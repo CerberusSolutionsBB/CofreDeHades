@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.17.0 (atalho Delete para lixeira e desseleção ao clicar fora)
+# Cofre de Hades — v0.18.0 (arraste de pastas e visibilidade das senhas)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -100,6 +100,8 @@ mostra o passo a passo sem precisar abrir o Terminal.
    Após **Sair do Telegram e encerrar**, reabra o programa e repita o
    login pelo QR Code. O cadastro do aplicativo fica salvo.
 
+O ícone de olho mostra ou oculta apenas o campo ao lado. Os campos de senha começam ocultos.
+
 Nunca compartilhe credenciais, QR Code, senha ou kit de recuperação.
 Sem a senha e sem o kit, o acesso ao conteúdo não pode ser recuperado.
 
@@ -168,7 +170,7 @@ clique com o botão direito e escolha **Renomear**. Pressione Enter para
 confirmar ou Esc para cancelar. A seleção inicial preserva a extensão do arquivo.
 Atualize os demais dispositivos para a v0.13 antes de renomear árvores de pastas.
 
-Para mover um arquivo dentro do cofre, arraste-o sobre uma pasta ou sobre
+Para mover um arquivo ou uma pasta inteira no cofre, arraste o item sobre outra pasta ou sobre
 **Voltar** para subir um nível. O cofre reutiliza o conteúdo já enviado.
 Pressione Esc durante o arraste para cancelar.
 

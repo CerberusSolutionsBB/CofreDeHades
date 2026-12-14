@@ -467,3 +467,29 @@ def test_folder_rename_offline_rolls_back(tmp_path):
         run(engine.rename_item("docs", "nova"))
     assert (cache / "docs/a").read_bytes() == b"x"
     assert engine.is_dir("docs") and not engine.is_dir("nova")
+
+
+def test_move_tree_between_folders_and_back(tmp_path):
+    g, _, other, _, engine, cache = seed(tmp_path, {
+        "A/doc": b"doc", "A/sub/foto": b"foto", "B/outro": b"outro"})
+    run(engine.mkdir("A/vazia"))
+    run(engine.pin("A/doc"))
+    before = list(g.blob_uploads)
+    run(engine.move_item("A", "B"))
+    run(other.sync_once())
+    assert other.is_dir("B/A/vazia") and not other.is_dir("A")
+    assert engine.derived_state("B/A/doc") == "pinned"
+    assert (cache / "B/A/doc").read_bytes() == b"doc"
+    assert engine.derived_state("B/A/sub/foto") == "cloud"
+    run(engine.move_item("B/A", ""))
+    assert engine.is_dir("A/vazia") and not engine.is_dir("B/A")
+    assert not engine.state["trash"] and g.blob_uploads == before
+
+
+def test_invalid_folder_drop(tmp_path):
+    from hades.crypto import VaultError
+    _, _, _, _, engine, _ = seed(tmp_path, {"A/sub/doc": b"a", "B/a/doc": b"b"})
+    for target in ("", "A", "A/sub", "B", "missing"):
+        with pytest.raises(VaultError):
+            run(engine.move_item("A", target))
+    assert engine.file_record("A/sub/doc") and engine.file_record("B/a/doc")

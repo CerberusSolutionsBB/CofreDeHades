@@ -23,6 +23,13 @@ def toolbar_icon(name, color, size):
     elif name == "back":
         line((78, 48), (16, 48))
         line((43, 21), (16, 48), (43, 75))
+    elif name in ("eye", "eye_off"):
+        line((8, 48), (18, 35), (31, 26), (48, 23), (65, 26), (78, 35),
+             (88, 48), (78, 61), (65, 70), (48, 73), (31, 70), (18, 61), (8, 48))
+        draw.ellipse((35, 35, 61, 61), outline=color, width=7)
+        if name == "eye_off":
+            draw.line((15, 15, 81, 81), fill=(0, 0, 0, 0), width=16)
+            line((15, 15), (81, 81))
     elif name == "info":
         draw.ellipse((8, 8, 88, 88), outline=color, width=7)
         draw.ellipse((43, 26, 53, 36), fill=color)
