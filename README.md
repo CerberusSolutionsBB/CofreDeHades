@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.22.0 (Sobre e Configurações dentro do aplicativo)
+# Cofre de Hades — v0.23.0 (Mostrar na pasta e Propriedades aviso leve)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -182,8 +182,11 @@ e itens ignorados pela sincronização (como `.git` e `.DS_Store`) ficam de fora
 Também é possível usar **Importar pasta** no menu do botão direito.
 
 Clique com o botão direito (ou Control + clique no Mac) em um item para abrir
-as ações disponíveis. Na área livre, o menu permite adicionar arquivos,
-criar uma pasta e atualizar a lista.
+as ações disponíveis. No menu de arquivos, **Mostrar na pasta** abre o
+gerenciador de arquivos na pasta do arquivo já baixado (se ele estiver só na
+nuvem, o programa baixa antes). **Propriedades** abre um cartão leve junto ao
+clique, que fecha ao clicar fora ou pressionar Esc. Na área livre, o menu
+permite adicionar arquivos, criar uma pasta e atualizar a lista.
 
 Para renomear arquivos e pastas, selecione o item e pressione **F2** ou
 clique com o botão direito e escolha **Renomear**. Pressione Enter para

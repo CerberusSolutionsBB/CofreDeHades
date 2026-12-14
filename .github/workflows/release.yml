@@ -65,11 +65,16 @@ jobs:
         run: |
           cd dist
           shasum -a 256 cofre-de-hades-*-macos.zip > ../SHA256SUMS-macos.txt
+      # O anexo precisa ficar na raiz do artefato: com o prefixo dist/,
+      # o glob "anexos/*" da Release não encontra o zip (já aconteceu na
+      # v0.22.0, que ficou sem o instalador do Mac).
+      - name: Preparar anexos
+        run: mv dist/cofre-de-hades-*-macos.zip .
       - uses: actions/upload-artifact@v4
         with:
           name: macos
           path: |
-            dist/cofre-de-hades-*-macos.zip
+            cofre-de-hades-*-macos.zip
             SHA256SUMS-macos.txt
 
   release:

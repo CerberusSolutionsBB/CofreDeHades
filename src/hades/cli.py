@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.22.0).
+"""Interface de linha de comando do Cofre de Hades (v0.23.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -245,6 +245,21 @@ def open_with_default_app(path: Path) -> None:
         command = ["open", str(path)]
     else:
         command = ["xdg-open", str(path)]
+    subprocess.Popen(
+        command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+
+
+def reveal_in_file_manager(path: Path) -> None:
+    """Abre o gerenciador de arquivos do sistema mostrando o item."""
+    if platform.system() == "Darwin":
+        command = ["open", "-R", str(path)]
+    elif platform.system() == "Windows":
+        command = ["explorer", "/select," + str(path)]
+    else:
+        # No Linux não há padrão único para "selecionar o arquivo";
+        # abrir a pasta dele já mostra onde ele está.
+        command = ["xdg-open", str(path.parent)]
     subprocess.Popen(
         command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )

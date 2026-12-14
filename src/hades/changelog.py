@@ -65,6 +65,13 @@ TECHNOLOGIES = [
 
 # (versão, data, título, [mudanças])
 VERSIONS = [
+    ("0.23.0", "14/12/2026", "Mostrar na pasta e Propriedades aviso leve", [
+        "Menu de contexto com \"Mostrar na pasta\": abre o gerenciador de "
+        "arquivos na pasta do arquivo baixado (baixa antes se estiver só na nuvem).",
+        "Propriedades virou um cartão leve junto ao clique: fecha ao clicar fora "
+        "ou pressionar Esc, sem bloquear a janela principal.",
+        "Correção no empacotamento do instalador do macOS para as Releases.",
+    ]),
     ("0.22.0", "14/12/2026", "Sobre, Lixeira e Configurações dentro do aplicativo", [
         "Sobre, Lixeira e Configurações abrem como páginas da janela principal, "
         "sem janelas separadas, como rotas de um site.",

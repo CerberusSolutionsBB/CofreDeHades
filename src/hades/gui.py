@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.22.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.23.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -30,7 +30,8 @@ from . import __version__, config as cfgmod, desktop, updater, viewmodel as vm
 from .imports import import_files
 from .background import SYNC_INTERVAL_MS, sign_out, synchronize
 from datetime import datetime
-from .cli import IncorrectVaultPassword, log, open_engine, open_with_default_app
+from .cli import (IncorrectVaultPassword, log, open_engine,
+                  open_with_default_app, reveal_in_file_manager)
 
 
 def tkinter_missing_message() -> str:
@@ -404,6 +405,7 @@ def run_gui(args) -> int:
     view_box = ttk.Frame(header)
     view_box.pack(side="right", padx=(12, 0))
     details_visible = tk.BooleanVar(value=True)
+    theme_state = {}
     info_button = ttk.Button(header, text="Informações", style="On.Icon.TButton",
                              command=lambda: toggle_details())
     info_button.pack(side="right", padx=(10, 0))
@@ -911,14 +913,64 @@ def run_gui(args) -> int:
         dest = unique_dest(path, path.rpartition("/")[0], copy=True)
         run_operation("duplicar", engine.copy_path(path, dest), "Duplicando…")
 
+    info_popover = [None]
+    context_pos = [None]
+
     def show_item_info(path):
         entry = next((r for r in rows.values() if r["path"] == path), None)
         if not entry:
             return
-        lines = ["Propriedades", "", entry["name"].rstrip("/"), ""]
+        if info_popover[0] is not None and info_popover[0].winfo_exists():
+            info_popover[0].destroy()
+        popover = tk.Toplevel(root)
+        info_popover[0] = popover
+        popover.withdraw()
+        popover.title("Propriedades")
+        popover.transient(root)
+        popover.resizable(False, False)
+        card = ttk.Frame(popover, style="Card.TFrame", padding=(18, 16))
+        card.pack(fill="both", expand=True)
+        ttk.Label(card, text="PROPRIEDADES", style="CardCaption.TLabel").pack(
+            anchor="w", pady=(0, 8))
+        ttk.Label(card, text=entry["name"].rstrip("/"), style="CardTitle.TLabel",
+                  wraplength=340).pack(anchor="w")
+        text = tk.Text(card, wrap="word", width=44, height=8, relief="flat",
+                       highlightthickness=0, state="disabled")
+        text.pack(fill="both", expand=True, pady=(10, 0))
+        text.configure(state="normal",
+                       background=theme_state.get("tint", "white"),
+                       foreground=theme_state.get("fg", "black"),
+                       font=font(),
+                       selectbackground=theme_state.get("soft", "#cfe0ff"))
+        text.tag_configure("key", font=font(True, -1),
+                           foreground=theme_state.get("muted", "#666666"),
+                           spacing1=10)
+        text.tag_configure("value", spacing1=2, spacing3=4)
         for label, value in vm.item_details(engine, entry):
-            lines.append(f"{label}: {value}")
-        messagebox.showinfo("Propriedades", "\n".join(lines), parent=root)
+            text.insert("end", label + "\n", "key")
+            text.insert("end", value + "\n", "value")
+        text.configure(state="disabled")
+        text.yview_moveto(0)
+        ttk.Button(card, text="Fechar", command=popover.destroy).pack(
+            anchor="e", pady=(12, 0))
+        popover.update_idletasks()
+        x, y = context_pos[0] or (root.winfo_rootx() + 120, root.winfo_rooty() + 90)
+        x = min(x, root.winfo_screenwidth() - popover.winfo_reqwidth() - 12)
+        y = min(y, root.winfo_screenheight() - popover.winfo_reqheight() - 48)
+        popover.geometry(f"+{max(0, x)}+{max(0, y)}")
+        popover.deiconify()
+        popover.lift()
+
+        def close_on_focus_out(event):
+            if event.widget is not popover:
+                return
+            # Só fecha quando o foco foi para fora do cartão (clique fora).
+            popover.after_idle(lambda: popover.winfo_exists()
+                               and popover.focus_displayof() is None
+                               and popover.destroy())
+
+        popover.bind("<FocusOut>", close_on_focus_out)
+        popover.bind("<Escape>", lambda _event: popover.destroy())
 
     def update_trash():
         items = engine.state["trash"]
@@ -1057,6 +1109,7 @@ def run_gui(args) -> int:
                         "atualizar": "Lista atualizada.",
                         "baixar": "Arquivo baixado para este computador.",
                         "abrir": "Arquivo aberto.",
+                        "revelar": "Pasta do arquivo aberta no gerenciador de arquivos.",
                         "fixar": "Pronto: fixado neste computador.",
                         "desafixar": "Pronto: desafixado (continua no cofre).",
                         "liberar": "Espaço liberado. O arquivo continua "
@@ -1095,6 +1148,8 @@ def run_gui(args) -> int:
                     set_status(messages.get(tag, "Pronto."))
                     if tag == "abrir" and isinstance(result, Path):
                         open_with_default_app(result)
+                    if tag == "revelar" and isinstance(result, Path):
+                        reveal_in_file_manager(result)
                 if ok and tag == "rename":
                     if search_var.get().strip() or section.get() != "home":
                         section.set("home")
@@ -1140,6 +1195,18 @@ def run_gui(args) -> int:
             return
         run_operation("baixar", engine.materialize(entry["path"]),
                       f"Baixando “{entry['name']}”…")
+
+    def do_reveal() -> None:
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
+        entry = selected()
+        if entry is None or entry["is_dir"]:
+            if entry is not None:
+                set_status("Pasta não tem cópia única no computador; "
+                           "abra-a e revele o arquivo.")
+            return
+        run_operation("revelar", engine.materialize(entry["path"]),
+                      f"Preparando “{entry['name']}”…")
 
     def do_pin() -> None:
         if current_page[0] is not None:
@@ -1350,6 +1417,8 @@ def run_gui(args) -> int:
         tint, edge, hover = p["surface"], p["border"], p["hover"]
         accent, ink, soft = p["accent"], p["on_accent"], p["accent_soft"]
         muted, danger = p["muted"], p["danger"]
+        theme_state.update(bg=bg, fg=fg, tint=tint, edge=edge, muted=muted,
+                           soft=soft, size=vm.font_size(font_index[0]))
         theme = {"suave": muted, "erro": danger}
         size = vm.font_size(font_index[0])
         root.configure(background=bg)
@@ -1664,6 +1733,7 @@ def run_gui(args) -> int:
     def show_context(event):
         if busy[0]:
             return "break"
+        context_pos[0] = (event.x_root, event.y_root)
         iid = item_at(event.widget, event.x, event.y)
         context.delete(0, "end")
         if iid:
@@ -1673,6 +1743,8 @@ def run_gui(args) -> int:
             update_selection()
             entry = rows[iid]
             context.add_command(label="Abrir", command=do_open)
+            if not entry["is_dir"]:
+                context.add_command(label="Mostrar na pasta", command=do_reveal)
             context.add_separator()
             context.add_command(label="Copiar", command=do_copy, accelerator="Ctrl+C")
             context.add_command(label="Recortar", command=do_cut, accelerator="Ctrl+X")
