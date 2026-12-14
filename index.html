@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<!-- ==========================================================================
+  Cofre de Hades — site de demonstração (GitHub Pages)
+
+  ⬇⬇⬇  LINK DO CHECKOUT  ⬇⬇⬇
+  Para conectar os botões "Assinar" a um link de pagamento real
+  (Mercado Pago, Stripe, Kiwify, Hotmart…), cole a URL na constante
+  CHECKOUT_URL no arquivo script.js (primeira linha). Enquanto estiver
+  vazio, os botões rolam até a seção de planos.
+  ========================================================================== -->
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cofre de Hades — Seus arquivos, criptografados, no seu Telegram</title>
+  <meta name="description" content="Cofre de Hades: sincronização criptografada de arquivos usando o Telegram como armazenamento. Conteúdo, nomes e pastas protegidos por AES-256. A partir de R$ 9,90/mês.">
+  <meta property="og:title" content="Cofre de Hades — criptografia de verdade, sem mensalidade de nuvem">
+  <meta property="og:description" content="Seu cofre particular criptografado, usando o Telegram como armazenamento. A partir de R$ 9,90/mês.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0d17'/%3E%3Cpath d='M8 14a8 8 0 0 1 16 0v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z' fill='none' stroke='%23ff6b35' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='19' r='2.6' fill='%23ff6b35'/%3E%3Cpath d='M16 21.5V25' stroke='%23ff6b35' stroke-width='2.4'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ============ NAVEGAÇÃO ============ -->
+  <header class="nav" id="topo">
+    <div class="container nav__inner">
+      <a class="nav__brand" href="#topo" aria-label="Cofre de Hades — início">
+        <svg class="nav__logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 14a8 8 0 0 1 16 0v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="19" r="2.6" fill="currentColor"/><path d="M16 21.5V25" stroke="currentColor" stroke-width="2.4"/></svg>
+        <span>Cofre de Hades</span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Navegação principal">
+        <a href="#recursos">Recursos</a>
+        <a href="#como-funciona">Como funciona</a>
+        <a href="#seguranca">Segurança</a>
+        <a href="#planos">Planos</a>
+        <a href="#faq">Dúvidas</a>
+        <a href="#planos" class="btn btn--primary btn--sm js-checkout">Assinar</a>
+      </nav>
+      <button class="nav__toggle" id="nav-toggle" aria-label="Abrir menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ HERÓI ============ -->
+  <section class="hero">
+    <div class="hero__glow" aria-hidden="true"></div>
+    <div class="container hero__inner">
+      <div class="hero__copy reveal">
+        <p class="eyebrow">Para Linux e macOS</p>
+        <h1>Seu cofre particular,<br><em>criptografado</em>, no seu Telegram.</h1>
+        <p class="hero__lead">
+          O Cofre de Hades transforma uma conta dedicada do Telegram em um cofre
+          de arquivos com criptografia de verdade: conteúdo, nomes, pastas e
+          histórico — tudo ilegível para qualquer um que não seja você.
+        </p>
+        <div class="hero__cta">
+          <a href="#planos" class="btn btn--primary btn--lg js-checkout">Assinar por R$ 9,90/mês</a>
+          <a href="#como-funciona" class="btn btn--ghost btn--lg">Ver como funciona</a>
+        </div>
+        <ul class="hero__proof">
+          <li>AES-256-GCM + Argon2id</li>
+          <li>Sem limite de armazenamento</li>
+          <li>Funciona offline com cache local</li>
+        </ul>
+      </div>
+
+      <div class="hero__art reveal" aria-hidden="true">
+        <div class="vault">
+          <div class="vault__ring"></div>
+          <div class="vault__ring vault__ring--2"></div>
+          <div class="vault__dial">
+            <svg viewBox="0 0 24 24" class="vault__lock"><path d="M7 11a5 5 0 0 1 10 0v6a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 17z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="14.4" r="1.5" fill="currentColor"/><path d="M12 15.6v2" stroke="currentColor" stroke-width="1.8"/></svg>
+          </div>
+        </div>
+        <div class="hero__window">
+          <div class="hero__window-bar"><i></i><i></i><i></i><span>cofre-de-hades</span></div>
+          <div class="hero__window-body">
+            <div class="row"><span class="dot dot--ok"></span> Documentos/Contrato.pdf <em>só na nuvem</em></div>
+            <div class="row"><span class="dot dot--ok"></span> Fotos/Viagem/ <em>só na nuvem</em></div>
+            <div class="row"><span class="dot dot--pin"></span> Finanças/2026.ods <em>fixado</em></div>
+            <div class="row"><span class="dot dot--cache"></span> Projetos/backup.zip <em>em cache</em></div>
+            <div class="row row--encrypted">a9f3…e0c1 · 4f2b…9d88 · c7aa…13f0 <em>cifrado</em></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FAIXA DE DESTAQUES ============ -->
+  <section class="strip">
+    <div class="container strip__inner reveal">
+      <div><strong>R$ 9,90</strong><span>/mês no plano Pro</span></div>
+      <div><strong>AES-256</strong><span>em cada arquivo</span></div>
+      <div><strong>10 GB</strong><span>de cache inteligente</span></div>
+      <div><strong>100%</strong><span>código aberto</span></div>
+    </div>
+  </section>
+
+  <!-- ============ RECURSOS ============ -->
+  <section class="section" id="recursos">
+    <div class="container">
+      <p class="eyebrow reveal">Recursos</p>
+      <h2 class="reveal">Tudo o que um cofre precisa ter.<br>Nada do que uma nuvem costuma cobrar.</h2>
+      <div class="features">
+        <article class="card reveal">
+          <div class="card__icon">🔐</div>
+          <h3>Criptografia ponta a ponta</h3>
+          <p>Cada arquivo tem chave própria e é cifrado em blocos autenticados AES-256-GCM. A chave-mestra é protegida pela sua senha com Argon2id — nem nós conseguimos abrir seu cofre.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">☁️</div>
+          <h3>Telegram como armazenamento</h3>
+          <p>Sem mensalidade de gigabyte: o cofre usa uma conta dedicada do Telegram. Quem olhar o grupo por trás do cofre vê apenas arquivos de nome aleatório e texto sem sentido.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">💾</div>
+          <h3>Arquivos sob demanda</h3>
+          <p>O cofre pode ser maior que o seu disco. Tudo aparece no computador, mas só baixa quando você abre — dentro de um cache interno inteligente de 10 GB, configurável.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">📁</div>
+          <h3>Pasta montada</h3>
+          <p>Abra <code>~/cofre-de-hades</code> no gerenciador de arquivos (ou no Finder, no Mac) como se fosse um pen drive. Arraste, renomeie, organize — a sincronização acontece sozinha.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">🖥️</div>
+          <h3>Interface gráfica completa</h3>
+          <p>Lista, grade com miniaturas, busca em todo o cofre (mesmo sem baixar nada), fixar arquivos, lixeira com prazo de retenção e modo claro e escuro. Tudo em português.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">🧨</div>
+          <h3>Exclusão definitiva verificável</h3>
+          <p>Lixeira com restauração, prazo configurável e exclusão definitiva com relatório de verificação. Você decide o que some de verdade — e confere.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">🔄</div>
+          <h3>Sincronização entre dispositivos</h3>
+          <p>Cofre no Linux e no Mac ao mesmo tempo. Conflitos de edição preservam as duas versões, e deduplicação evita reenviar o que já está lá.</p>
+        </article>
+        <article class="card reveal">
+          <div class="card__icon">⌨️</div>
+          <h3>Acessível e por teclado</h3>
+          <p>Toda ação por atalhos, foco visível, letra ajustável e alto contraste. E, para quem prefere, todos os comandos também no terminal.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ COMO FUNCIONA ============ -->
+  <section class="section section--alt" id="como-funciona">
+    <div class="container">
+      <p class="eyebrow reveal">Como funciona</p>
+      <h2 class="reveal">Do download ao cofre trancado em três passos</h2>
+      <ol class="steps">
+        <li class="step reveal">
+          <span class="step__num">1</span>
+          <h3>Instale o programa</h3>
+          <p>Baixe o executável da Release no GitHub ou rode <code>./install.sh</code>. Em minutos você tem o comando <code>hades</code> e o item <em>Cofre de Hades</em> no menu de aplicativos.</p>
+        </li>
+        <li class="step reveal">
+          <span class="step__num">2</span>
+          <h3>Conecte a conta dedicada</h3>
+          <p>Crie o <code>api_id</code>/<code>api_hash</code> em my.telegram.org, leia o QR code com o celular e confirme que é a conta dedicada. O programa só prossegue com a sua confirmação.</p>
+        </li>
+        <li class="step reveal">
+          <span class="step__num">3</span>
+          <h3>Arraste e tranque</h3>
+          <p>Jogue os arquivos na pasta montada ou na interface gráfica. Tudo sobe cifrado; na próxima abertura, só a sua senha abre o cofre. Guarde o kit de recuperação em papel.</p>
+        </li>
+      </ol>
+      <div class="reveal center">
+        <a href="#planos" class="btn btn--primary btn--lg js-checkout">Quero meu cofre por R$ 9,90/mês</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SEGURANÇA ============ -->
+  <section class="section" id="seguranca">
+    <div class="container security">
+      <div class="reveal">
+        <p class="eyebrow">Segurança</p>
+        <h2>O que acontece com seus dados — e o que jamais acontece</h2>
+        <p class="section__lead">
+          A senha do cofre nunca sai do seu computador. O que o Telegram guarda
+          são blocos cifrados e um índice criptografado. Sem a senha e sem o kit
+          de recuperação, ninguém — nem o desenvolvedor, nem a plataforma —
+          recupera o conteúdo.
+        </p>
+      </div>
+      <div class="security__cols">
+        <div class="security__col security__col--good reveal">
+          <h3>O que fica com você</h3>
+          <ul>
+            <li>Chave-mestra derivada da sua senha (Argon2id)</li>
+            <li>Kit de recuperação, para você guardar em papel</li>
+            <li>Índice e sessão criptografados no seu disco (permissão 0600)</li>
+            <li>Confirmação antes de criar qualquer coisa na conta</li>
+          </ul>
+        </div>
+        <div class="security__col security__col--bad reveal">
+          <h3>O que vaza para o mundo</h3>
+          <ul>
+            <li>Somente: quantidade de arquivos, tamanho aproximado e horários</li>
+            <li>Conteúdo, nomes e estrutura de pastas: <strong>não</strong></li>
+            <li>Senha, chaves e kit: <strong>nunca</strong> saem do dispositivo</li>
+            <li>Código aberto para auditar: <a href="https://github.com/CerberusSolutionsBB/CofreDeHades" target="_blank" rel="noopener">GitHub</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PLANOS ============ -->
+  <section class="section section--alt" id="planos">
+    <div class="container">
+      <p class="eyebrow reveal">Planos</p>
+      <h2 class="reveal">Comece de graça. Escale por R$ 9,90/mês.</h2>
+      <p class="section__lead reveal">Sem fidelidade, sem taxa de setup. Cancele quando quiser — seus arquivos continuam no seu cofre.</p>
+
+      <div class="pricing">
+        <article class="plan reveal">
+          <h3>Gratuito</h3>
+          <p class="plan__price"><strong>R$ 0</strong><span>/para sempre</span></p>
+          <ul>
+            <li>Cofre completo com criptografia AES-256</li>
+            <li>Interface gráfica, pasta montada e terminal</li>
+            <li>Cache local inteligente de 10 GB</li>
+            <li>Lixeira com restauração</li>
+            <li>Sincronização entre Linux e Mac</li>
+          </ul>
+          <a href="https://github.com/CerberusSolutionsBB/CofreDeHades" target="_blank" rel="noopener" class="btn btn--ghost btn--block">Baixar no GitHub</a>
+        </article>
+
+        <article class="plan plan--featured reveal">
+          <p class="plan__badge">Mais escolhido</p>
+          <h3>Pro</h3>
+          <p class="plan__price"><strong>R$ 9,90</strong><span>/mês</span></p>
+          <ul>
+            <li>Tudo do plano Gratuito</li>
+            <li>Suporte prioritário por e-mail</li>
+            <li>Atualizações antecipadas</li>
+            <li>Configuração assistida da conta dedicada</li>
+            <li>Ajuda na recuperação com o kit</li>
+            <li>Vote nos próximos recursos</li>
+          </ul>
+          <a href="#planos" class="btn btn--primary btn--block js-checkout">Assinar o Pro</a>
+          <p class="plan__note">Pagamento seguro · cancele quando quiser</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FAQ ============ -->
+  <section class="section" id="faq">
+    <div class="container container--narrow">
+      <p class="eyebrow reveal">Dúvidas frequentes</p>
+      <h2 class="reveal">Perguntas de quem já quer um cofre</h2>
+
+      <details class="faq reveal">
+        <summary>Preciso pagar mensalidade de armazenamento?</summary>
+        <p>Não. O armazenamento é a sua própria conta dedicada do Telegram — o Cofre de Hades só adiciona a criptografia e a organização. A assinatura Pro é pelo suporte, pela configuração assistida e pelos recursos de acompanhamento.</p>
+      </details>
+      <details class="faq reveal">
+        <summary>O que acontece se eu esquecer a senha do cofre?</summary>
+        <p>Você usa o kit de recuperação que recebeu na criação do cofre e guardou fora do computador. Sem a senha e sem o kit, o conteúdo não pode ser recuperado — por ninguém. É o preço (e a garantia) da criptografia de verdade.</p>
+      </details>
+      <details class="faq reveal">
+        <summary>Por que uma conta dedicada do Telegram?</summary>
+        <p>Porque a conta do cofre fica com privacidade fechada, sem conversas, sem grupos. O programa mostra qual conta está conectada e pede confirmação de que é a dedicada antes de criar qualquer coisa. Assim a conta pessoal nunca se mistura com o cofre.</p>
+      </details>
+      <details class="faq reveal">
+        <summary>Funciona no Windows?</summary>
+        <p>Hoje o Cofre de Hades roda em Linux e macOS — inclusive com a pasta montada no gerenciador de arquivos e no Finder. O Windows está no radar; assinantes do Pro votam nos próximos recursos.</p>
+      </details>
+      <details class="faq reveal">
+        <summary>Posso cancelar a assinatura quando quiser?</summary>
+        <p>Sim, sem fidelidade. Seus arquivos, a senha e o cofre continuam seus — o plano Gratuito segue funcionando com todo o núcleo criptografado.</p>
+      </details>
+      <details class="faq reveal">
+        <summary>O Cofre de Hades é backup?</summary>
+        <p>Ele é sincronização criptografada: apagar um arquivo no cofre apaga em todos os dispositivos (passando pela lixeira). Para cópias históricas, mantenha um backup separado dos itens essenciais.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ============ CTA FINAL ============ -->
+  <section class="cta-final">
+    <div class="container cta-final__inner reveal">
+      <h2>Tranque o que é seu.<br>Por menos de R$ 0,33 por dia.</h2>
+      <p>Assine o Pro por <strong>R$ 9,90/mês</strong> e tenha um cofre criptografado de verdade, com suporte de quem construiu o software.</p>
+      <div class="cta-final__actions">
+        <a href="#planos" class="btn btn--primary btn--lg js-checkout">Assinar agora</a>
+        <a href="https://github.com/CerberusSolutionsBB/CofreDeHades" target="_blank" rel="noopener" class="btn btn--ghost btn--lg">Ver o código no GitHub</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RODAPÉ ============ -->
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="footer__brand">
+        <svg class="nav__logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 14a8 8 0 0 1 16 0v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="19" r="2.6" fill="currentColor"/><path d="M16 21.5V25" stroke="currentColor" stroke-width="2.4"/></svg>
+        <div>
+          <strong>Cofre de Hades</strong>
+          <p>Sincronização criptografada usando o Telegram como armazenamento. Linux e macOS.</p>
+        </div>
+      </div>
+      <nav class="footer__links" aria-label="Links do rodapé">
+        <a href="#recursos">Recursos</a>
+        <a href="#planos">Planos</a>
+        <a href="#faq">Dúvidas</a>
+        <a href="https://github.com/CerberusSolutionsBB/CofreDeHades" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+    <div class="container footer__legal">
+      <p>© 2026 Cerberus Solutions. Site de demonstração do Cofre de Hades.</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
