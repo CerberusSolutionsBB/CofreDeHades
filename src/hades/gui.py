@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.16.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.17.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -1019,18 +1019,28 @@ def run_gui(args) -> int:
         field.selection_range(0, len(name) - len(suffix))
         field.icursor(len(name) - len(suffix))
 
-    def do_delete() -> None:
+    def do_delete(event=None) -> None:
         if busy[0]:
             return
-        entry = selected()
-        if entry is None:
+        paths = selected_paths()
+        if not paths:
+            set_status("Escolha um ou mais itens para mover para a lixeira.")
             return
-        title, text = vm.confirm_delete(entry["path"], engine.policy["days"])
+        if len(paths) == 1:
+            title, text = vm.confirm_delete(paths[0], engine.policy["days"])
+        else:
+            title = f"Mover {len(paths)} itens para a lixeira?"
+            text = ("Os itens selecionados e seu conteúdo sairão da pasta "
+                    "em todos os dispositivos. Você poderá restaurá-los "
+                    "da lixeira dentro do prazo.")
         if not messagebox.askyesno(title, text, icon="warning"):
             set_status("Nada foi apagado.")
             return
-        run_operation("apagar", engine.delete_path(entry["path"]),
-                      f"Movendo “{entry['name']}” para a lixeira…")
+
+        async def delete_all():
+            for path in paths:
+                await engine.delete_path(path)
+        run_operation("apagar", delete_all(), "Movendo para a lixeira…")
 
     def do_refresh() -> None:
         run_operation("atualizar", synchronize(worker), "Atualizando…")
@@ -1198,17 +1208,28 @@ def run_gui(args) -> int:
     # Durante o arraste, mantenha a seleção no arquivo de origem.
     drag = {}
 
+    def clear_selection():
+        tree.selection_remove(*tree.selection())
+        tree.focus("")
+        update_selection()
+
     def start_drag(event):
         drag.clear()
         if busy[0]:
             return
         if event.widget == grid.canvas:
             iid = grid.hit(event)
+            if iid is None:
+                clear_selection()
+                return
             grid.select(iid)
-        elif tree.identify_region(event.x, event.y) == "cell":
-            iid = tree.identify_row(event.y)
         else:
-            return
+            region = tree.identify_region(event.x, event.y)
+            if region != "cell":
+                if region == "nothing":
+                    clear_selection()
+                return
+            iid = tree.identify_row(event.y)
         item = rows.get(iid)
         if item and not item["is_dir"]:
             drag.update(path=item["path"], x=event.x, y=event.y)
@@ -1436,6 +1457,10 @@ def run_gui(args) -> int:
         return "break"
 
     root.bind("<BackSpace>", backspace)
+    root.bind("<Delete>", do_delete)
+    if platform.system() == "Darwin":
+        root.bind("<Command-BackSpace>", do_delete)
+        root.bind("<Command-Delete>", do_delete)
     root.bind("<Alt-Up>", lambda _e: do_back())
     root.bind("<F1>", lambda _e: show_shortcuts())
     root.bind("<Control-plus>", lambda _e: change_font(1))

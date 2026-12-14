@@ -40,6 +40,7 @@ SHORTCUTS = [
     ("Ctrl+D", "baixar", "Baixar o arquivo para este computador"),
     ("Ctrl+P", "fixar", "Fixar ou desafixar neste computador"),
     ("Ctrl+E", "liberar", "Liberar espaço (sem apagar do cofre)"),
+    ("Delete", "apagar", "Mover para a lixeira (no Mac, ⌘+Delete)"),
     ("Backspace ou Alt+↑", "voltar", "Subir uma pasta fora do campo de busca"),
     ("Ctrl++", "aumentar_fonte", "Aumentar o tamanho da letra"),
     ("Ctrl+-", "diminuir_fonte", "Diminuir o tamanho da letra"),

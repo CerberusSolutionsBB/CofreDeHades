@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.16.0 (seleção múltipla, copiar/recortar/colar e menu de contexto completo)
+# Cofre de Hades — v0.17.0 (atalho Delete para lixeira e desseleção ao clicar fora)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -245,6 +245,7 @@ desativar a próxima inicialização. Encerrar o programa não altera a preferê
 | Ctrl+D | Baixar para este computador |
 | Ctrl+P | Fixar ou desafixar |
 | Ctrl+E | Liberar espaço (sem apagar do cofre) |
+| Delete | Mover para a lixeira (no Mac, ⌘+Delete) |
 | Backspace ou Alt+↑ | Subir uma pasta. Na busca, Backspace apaga texto. |
 | Ctrl++ / Ctrl+- | Aumentar / diminuir a letra |
 | F1 | Mostrar os atalhos |
