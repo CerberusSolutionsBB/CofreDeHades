@@ -49,10 +49,16 @@ class FileGrid(ttk.Frame):
         for button, direction in [(4, -1), (5, 1)]:
             c.bind(f"<Button-{button}>", lambda e, d=direction: self.scroll("scroll", d, "units"))
 
-    def appearance(self, font, dark, accent, fg, bg):
+    def appearance(self, font, dark, accent, fg, bg, card=None, line=None, soft=None,
+                   muted=None):
         self.font = Font(font=font)
         self.size = font[1]
         self.dark, self.accent, self.fg = dark, accent, fg
+        # Cartões no estilo web: fundo, borda fina e destaque na seleção.
+        self.card = card or bg
+        self.line = line or ("#334155" if dark else "#e2e8f0")
+        self.soft = soft or ("#253e59" if dark else "#e2efff")
+        self.muted = muted or ("#bdc9da" if dark else "#52647b")
         self.canvas.configure(bg=bg)
         self.layout()
 
@@ -65,9 +71,9 @@ class FileGrid(ttk.Frame):
 
     def layout(self, *_):
         width = max(1, self.canvas.winfo_width())
-        self.cols = max(1, width // (158 + (self.size - 10) * 6))
+        self.cols = max(1, width // (172 + (self.size - 10) * 6))
         self.step = width / self.cols
-        self.height = 162 + (self.size - 10) * 5
+        self.height = 172 + (self.size - 10) * 5
         self.total = self.height * ((len(self.ids) + self.cols - 1) // self.cols)
         self.canvas.configure(scrollregion=(0, 0, width, self.total), yscrollincrement=24)
         self.redraw()
@@ -189,18 +195,18 @@ class FileGrid(ttk.Frame):
             x = (i % self.cols + .5) * self.step
             y = i // self.cols * self.height
             selected = iid in self.tree.selection() or self.tree.tag_has("drop", iid)
-            if selected:
-                l, r = x-self.step/2+8, x+self.step/2-8
-                t, b = y+8, y+self.height-8
-                c.create_polygon(l+10,t,r-10,t,r,t,r,t+10,r,b-10,r,b,r-10,b,
-                                 l+10,b,l,b,l,b-10,l,t+10,l,t,smooth=True,
-                                 fill="#253e59" if self.dark else "#e2efff",
-                                 outline=self.accent, width=1)
-            self.icon(x, y+56, item, previous)
-            c.create_text(x,y+108,text=self.fit(item["name"].rstrip("/")),
+            l, r = x-self.step/2+8, x+self.step/2-8
+            t, b = y+8, y+self.height-8
+            c.create_polygon(l+12,t,r-12,t,r,t,r,t+12,r,b-12,r,b,r-12,b,
+                             l+12,b,l,b,l,b-12,l,t+12,l,t,smooth=True,
+                             fill=self.soft if selected else self.card,
+                             outline=self.accent if selected else self.line,
+                             width=2 if selected else 1)
+            self.icon(x, y+60, item, previous)
+            c.create_text(x,y+114,text=self.fit(item["name"].rstrip("/")),
                           fill=self.fg,font=self.font)
             sub = item["state_label"].split(" ", 1)[-1]
             if self.locations:
                 sub = item["path"].rpartition("/")[0] or "Meus arquivos"
-            c.create_text(x,y+130+(self.size-10)*2,text=self.fit(sub),
-                          fill="#bdc9da" if self.dark else "#52647b",font=self.font)
+            c.create_text(x,y+136+(self.size-10)*2,text=self.fit(sub),
+                          fill=self.muted,font=self.font)

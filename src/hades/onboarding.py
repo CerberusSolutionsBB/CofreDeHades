@@ -130,12 +130,15 @@ def run_access(root, args, worker_type, font, version):
     window.withdraw()
     window.title(f"Cofre de Hades — v{version}")
     window.resizable(False, False)
+    from .webui import PALETTES, logo
     dark = dark_appearance()
-    bg, fg = ("#202124", "#fafafa") if dark else ("#ffffff", "#1c1c1e")
-    field = "#303238" if dark else "#f7f8fa"
-    accent = "#9acaff" if dark else "#004eaa"
-    edge = "#9197a1" if dark else "#737982"
-    secondary = "#41454d" if dark else "#e7ebf1"
+    p = PALETTES["escuro" if dark else "claro"]
+    bg, fg = p["page"], p["text"]
+    field = p["subtle"]
+    accent = p["accent"]
+    edge = p["border_strong"]
+    secondary = p["subtle"]
+    window.configure(background=bg)
     style = ttk.Style(root)
     previous_theme = style.theme_use()
     style.theme_create("access", parent="clam")
@@ -167,15 +170,27 @@ def run_access(root, args, worker_type, font, version):
         style.configure(name, foreground=text, focuscolor=text, anchor="center",
                         width=0, font=font(True, 1), padding=(9, 3))
 
-    hover = "#505662" if dark else "#d5e3f5"
-    button_style("TButton", secondary, hover, fg, secondary)
+    hover = p["hover"]
+    button_style("TButton", bg, secondary, fg, edge)
     button_style("Eye.TButton", field, hover, accent, edge)
-    button_style("Primary.TButton", "#075ec7", "#004da9", "#ffffff", "#075ec7")
+    button_style("Primary.TButton", p["accent"], p["accent_hover"], p["on_accent"], p["accent"])
+    style.configure("Muted.TLabel", foreground=p["muted"])
+    style.configure("Brand.TLabel", font=font(True, 4))
+    style.configure("Line.TFrame", background=p["border"])
+    mark = logo(34, p)
     button_style("Link.TButton", bg, field, accent, bg)
     style.configure("Link.TButton", padding=(1, 2))
     style.configure("Eye.TButton", padding=(5, 1))
-    card = ttk.Frame(window, padding=26)
+    brand = ttk.Frame(window, padding=(30, 22, 30, 0))
+    brand.pack(fill="x")
+    ttk.Label(brand, image=mark).pack(side="left")
+    ttk.Label(brand, text="Cofre de Hades", style="Brand.TLabel").pack(side="left", padx=(12, 0))
+    ttk.Label(brand, text=f"v{version}", style="Muted.TLabel").pack(side="right")
+    ttk.Frame(window, style="Line.TFrame", height=1).pack(fill="x", padx=30, pady=(18, 0))
+    card = ttk.Frame(window, padding=(30, 22, 30, 26))
     card.pack(fill="both", expand=True)
+    ttk.Label(window, text="Criptografado de ponta a ponta · seus arquivos, só seus",
+              style="Muted.TLabel", padding=(30, 0, 30, 18)).pack(side="bottom", anchor="w")
     worker = None
     cancelled = False
 
@@ -260,7 +275,7 @@ def run_access(root, args, worker_type, font, version):
             widget.destroy()
         window.unbind("<Return>")
         labels = {
-            "waiting": ("Cofre de Hades", "Preparando seu acesso…"),
+            "waiting": ("Um instante…", "Preparando seu acesso…"),
             "credentials": ("Configurar o Telegram",
                 "1. Abra o site oficial abaixo e entre com o número da conta dedicada ao cofre. "
                 "O código de acesso chega pelo Telegram.\n\n"
@@ -276,7 +291,7 @@ def run_access(root, args, worker_type, font, version):
                 "O grupo deste cofre não foi encontrado nesta conta. Confira sua conexão. "
                 "Escolha Trocar conta para desconectar este acesso e ler um novo QR Code."),
             "account": ("Confirmar conta", "Esta é a conta dedicada ao seu cofre?"),
-            "unlock": ("Cofre de Hades", "Desbloqueie o cofre para acessar seus arquivos."),
+            "unlock": ("Bem-vindo de volta", "Desbloqueie o cofre para acessar seus arquivos."),
             "recovery": ("Recuperar acesso", "Use o kit que você guardou ao criar o cofre."),
             "create": ("Criar seu cofre", "Escolha uma senha de pelo menos 10 caracteres. "
                        "Você precisará dela para abrir o cofre em todos os dispositivos."),
@@ -288,8 +303,8 @@ def run_access(root, args, worker_type, font, version):
         }
         title, body = labels[step]
         ttk.Label(card, text=title, font=font(True, 10)).pack(anchor="w")
-        ttk.Label(card, text=body, wraplength=415, width=50, font=font(False, 2),
-                  justify="left").pack(anchor="w", pady=(8, 16))
+        ttk.Label(card, text=body, wraplength=430, width=52, font=font(False, 2),
+                  foreground=p["muted"], justify="left").pack(anchor="w", pady=(8, 18))
         if step == "credentials":
             ttk.Button(card, text="Abrir my.telegram.org ↗",
                        command=lambda: webbrowser.open("https://my.telegram.org/apps")).pack(
@@ -315,7 +330,7 @@ def run_access(root, args, worker_type, font, version):
         if step == "kit":
             ttk.Label(card, text=data["kit"], wraplength=400, font=font(True, 4)).pack(pady=10)
             ttk.Checkbutton(card, text="Guardei o kit em um local seguro", variable=saved).pack(anchor="w")
-        feedback = ttk.Label(card, text=data.get("error", ""), foreground="#ff9999" if dark else "#ac1625",
+        feedback = ttk.Label(card, text=data.get("error", ""), foreground=p["danger"],
                              wraplength=405, font=font(False, 1))
         feedback.pack(anchor="w", pady=(2, 10))
 

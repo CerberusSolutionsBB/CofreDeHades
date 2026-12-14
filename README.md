@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.20.3 (aviso de atualização em laranja)
+# Cofre de Hades — v0.21.0 (visual de aplicação web e página Sobre)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -133,6 +133,19 @@ hades gui
 
 A janela de desbloqueio aparece no centro da tela. Se a senha estiver
 incorreta, digite novamente no mesmo campo e pressione Enter.
+
+Desde a v0.21 o visual lembra um aplicativo web: barra superior com a marca,
+a busca no centro (Ctrl/⌘+F) e o perfil; barra lateral com as seções
+**Navegação**, **Categorias** e **Sistema**; cabeçalho da página com título,
+**Nova pasta** e **Enviar arquivos**; e rodapé com o estado da sincronização
+e links para **Sobre**, **Novidades** e **Atalhos**.
+
+A janela **Sobre** (barra lateral, botão **?** no topo, rodapé ou menu do
+aplicativo no Mac) reúne: o que é o Cofre de Hades, autoria e créditos, o
+histórico completo de versões, privacidade e segurança, informações do
+sistema para relatar problemas (com botão para copiar) e os atalhos. O
+histórico fica em `src/hades/changelog.py`; ao lançar uma versão, acrescente
+a entrada no topo de `VERSIONS`.
 
 A janela principal abre maximizada com fonte de 10 pontos. Use **Visualizar**
 para ajustar a fonte e o tema. A lista mostra nome, disponibilidade e tamanho.

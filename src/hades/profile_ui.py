@@ -29,9 +29,12 @@ def profile_button(header, engine, font):
         window.title("Meu perfil")
         window.transient(header.winfo_toplevel())
         window.resizable(False, False)
-        body = ttk.Frame(window, padding=24)
+        window.configure(background=ttk.Style(window).lookup(".", "background"))
+        body = ttk.Frame(window, padding=28)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text="Meu perfil", font=font(True, 6)).pack(anchor="w")
+        ttk.Label(body, text="Meu perfil", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(body, text="Como você aparece neste computador.",
+                  style="Subtitle.TLabel").pack(anchor="w")
         preview = ttk.Label(body)
         preview.pack(pady=(16, 10))
         photo = profile.photo
@@ -58,17 +61,19 @@ def profile_button(header, engine, font):
         remove = ttk.Button(controls, text="Remover foto", command=lambda: change(b""))
         remove.pack(side="left", padx=4)
         change(photo)
-        ttk.Label(body, text="Nome de exibição", font=font(True)).pack(anchor="w", pady=(20, 6))
+        ttk.Label(body, text="Nome de exibição", font=font(True)).pack(anchor="w", pady=(22, 6))
         name = ttk.Entry(body, width=38, font=font(False, 2))
         name.pack(fill="x", ipady=4)
         name.insert(0, profile.name)
-        ttk.Label(body, text="O nome e a foto ficam apenas neste computador.").pack(
-            anchor="w", pady=(6, 16))
-        ttk.Separator(body).pack(fill="x")
-        plan = ttk.Frame(body)
-        plan.pack(fill="x", pady=18)
-        ttk.Label(plan, text="Plano do Cofre de Hades").pack(side="left")
-        ttk.Label(plan, text="Gratuito", font=font(True, 2)).pack(side="right")
+        ttk.Label(body, text="O nome e a foto ficam apenas neste computador.",
+                  style="Muted.TLabel").pack(anchor="w", pady=(6, 16))
+        plan = ttk.Frame(body, style="Card.TFrame")
+        plan.pack(fill="x", pady=(0, 18))
+        ttk.Label(plan, text="PLANO", style="CardCaption.TLabel").pack(anchor="w")
+        line = ttk.Frame(plan, style="Card.TFrame", padding=0)
+        line.pack(fill="x")
+        ttk.Label(line, text="Cofre de Hades Gratuito", style="CardTitle.TLabel").pack(side="left")
+        ttk.Label(line, text=" Ativo ", style="Badge.TLabel").pack(side="right")
 
         def save(event=None):
             nonlocal profile

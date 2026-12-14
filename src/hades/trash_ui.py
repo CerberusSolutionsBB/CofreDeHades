@@ -61,14 +61,21 @@ class TrashWindow:
         w = self.window = tk.Toplevel(self.root)
         w.title("Lixeira · Cofre de Hades")
         w.transient(self.root)
-        w.geometry("900x545")
-        w.minsize(780, 450)
+        w.geometry("940x600")
+        w.minsize(780, 480)
+        w.configure(background=ttk.Style(w).lookup(".", "background"))
         w.bind("<Escape>", lambda _: w.destroy())
+        top = ttk.Frame(w, padding=(26, 20, 26, 6))
+        top.pack(fill="x")
+        ttk.Label(top, text="Lixeira e configurações", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(top, text="Itens apagados ficam aqui até o prazo de retenção. "
+                  "Restaure, exclua de vez ou ajuste as regras.",
+                  style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
         self.book = ttk.Notebook(w)
-        self.book.pack(fill="both", expand=True, padx=18, pady=16)
+        self.book.pack(fill="both", expand=True, padx=20, pady=(8, 16))
         pages = []
         for title in ("Lixeira", "Histórico de exclusões", "Configurações"):
-            frame = ttk.Frame(self.book, padding=16)
+            frame = ttk.Frame(self.book, padding=(8, 16))
             self.book.add(frame, text=title)
             pages.append(frame)
         trash, history, config = pages
@@ -76,11 +83,16 @@ class TrashWindow:
         self.summary.pack(anchor="w", pady=(0, 12))
         actions = ttk.Frame(trash)
         actions.pack(side="bottom", fill="x", pady=(12, 0))
-        for title, callback in [
-            ("Restaurar", self.restore), ("Restaurar em…", self.choose_folder),
-            ("Excluir definitivamente…", self.purge), ("Esvaziar lixeira…", self.empty),
+        for title, callback, kind in [
+            ("Restaurar", self.restore, "Accent.TButton"),
+            ("Restaurar em…", self.choose_folder, "TButton"),
         ]:
-            ttk.Button(actions, text=title, command=callback).pack(side="left", padx=(0, 6))
+            ttk.Button(actions, text=title, style=kind, command=callback).pack(
+                side="left", padx=(0, 8))
+        for title, callback in [("Esvaziar lixeira…", self.empty),
+                                ("Excluir definitivamente…", self.purge)]:
+            ttk.Button(actions, text=title, style="Danger.TButton", command=callback).pack(
+                side="right", padx=(8, 0))
         self.items = self.table(trash, ("Caminho original", "Tamanho", "Movido em", "Exclusão definitiva"))
         self.items.bind("<Double-Button-1>", lambda e: self.restore() if self.items.identify_row(e.y) else None)
         note = ttk.Label(history, text="Selecione um registro para consultar a verificação da exclusão.")
@@ -92,7 +104,9 @@ class TrashWindow:
         self.auto = tk.BooleanVar()
         self.warn = tk.BooleanVar()
         self.confirm = tk.BooleanVar()
-        ttk.Label(config, text="Retenção da lixeira em todos os dispositivos").pack(anchor="w", pady=8)
+        ttk.Label(config, text="Retenção da lixeira", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(config, text="Vale para todos os dispositivos conectados ao cofre.",
+                  style="Subtitle.TLabel").pack(anchor="w", pady=(0, 8))
         ttk.Checkbutton(config, text="Excluir automaticamente após o prazo",
                         variable=self.auto, command=self.toggle).pack(anchor="w", pady=6)
         line = ttk.Frame(config)
@@ -107,10 +121,14 @@ class TrashWindow:
                         variable=self.confirm).pack(anchor="w", pady=6)
         ttk.Label(config, text="Desative a exclusão automática para guardar por tempo indeterminado.\n"
                   "O prazo conta desde a data de entrada na lixeira.").pack(anchor="w", pady=10)
-        ttk.Button(config, text="Salvar configurações", command=self.save).pack(anchor="w", pady=8)
+        ttk.Button(config, text="Salvar configurações", style="Accent.TButton",
+                   command=self.save).pack(anchor="w", pady=8)
         if self.update_check_cmd is not None:
             ttk.Separator(config).pack(fill="x", pady=12)
-            ttk.Label(config, text="Atualizações do aplicativo").pack(anchor="w", pady=(12, 8))
+            ttk.Label(config, text="Atualizações do aplicativo", style="Section.TLabel").pack(
+                anchor="w", pady=(8, 0))
+            ttk.Label(config, text="O Cofre consulta o GitHub e só avisa; instalar é sempre manual.",
+                      style="Subtitle.TLabel").pack(anchor="w", pady=(0, 8))
             if self.update_auto_var is not None:
                 ttk.Checkbutton(config, text="Verificar atualização ao abrir",
                                 variable=self.update_auto_var,
