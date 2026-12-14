@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.15.0 (executável com instalador, interface gráfica e pasta montada)
+# Cofre de Hades — v0.16.0 (seleção múltipla, copiar/recortar/colar e menu de contexto completo)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -238,6 +238,8 @@ desativar a próxima inicialização. Encerrar o programa não altera a preferê
 | Atalho | O que faz |
 | --- | --- |
 | Ctrl+F | Ir para a busca |
+| Ctrl+A | Selecionar todos os itens da lista |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copiar / recortar / colar |
 | F5 ou Ctrl+R | Atualizar a lista |
 | Enter | Abrir a pasta ou baixar e abrir o arquivo |
 | Ctrl+D | Baixar para este computador |

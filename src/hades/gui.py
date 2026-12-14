@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.15.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.16.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -261,8 +261,6 @@ def run_gui(args) -> int:
     trash_button.pack(fill="x", pady=(6, 1))
     ttk.Button(panel, text="⚙    Configurações", style="Nav.TButton",
                command=lambda: recycle.open(settings=True)).pack(fill="x")
-    ttk.Button(panel, text="⬆    Verificar atualizações", style="Nav.TButton",
-               command=lambda: start_update_check(manual=True)).pack(fill="x")
     update_auto_var = tk.BooleanVar(
         value=cfgmod.load_config().update_check_enabled)
 
@@ -274,10 +272,6 @@ def run_gui(args) -> int:
                    + ("ligada (1 vez por dia, só avisa)."
                       if cfg.update_check_enabled else "desligada."))
 
-    ttk.Checkbutton(panel, text="Verificar atualização ao abrir",
-                    variable=update_auto_var, style="Nav.TCheckbutton",
-                    command=toggle_update_auto).pack(
-        fill="x", anchor="w", padx=6, pady=(2, 0))
     ttk.Separator(panel).pack(fill="x", pady=8)
     header = ttk.Frame(root, padding=(20, 16))
     header.pack(fill="x")
@@ -300,7 +294,7 @@ def run_gui(args) -> int:
         else:
             panel.pack(side="left", fill="y", before=header)
 
-    ttk.Button(header, text="☰  Menu", command=toggle_sidebar).pack(side="left", padx=(0, 8))
+    ttk.Button(header, text="☰", command=toggle_sidebar).pack(side="left", padx=(0, 8))
     ttk.Label(header, textvariable=breadcrumb_var, style="Title.TLabel",
               anchor="w").pack(side="left", padx=12, fill="x", expand=True)
     upload_button = add_button(header, "adicionar", "Adicionar arquivos",
@@ -327,7 +321,7 @@ def run_gui(args) -> int:
     footer = ttk.Frame(root, padding=(20, 10))
     footer.pack(side="bottom", fill="x")
     progress = ttk.Progressbar(footer, mode="indeterminate", length=90)
-    session_button = ttk.Menubutton(footer, text="Sessão")
+    session_button = ttk.Menubutton(footer, text="👤")
     session_button.pack(side="right", padx=(10, 0))
     session_menu = tk.Menu(session_button, tearoff=False)
     session_button.configure(menu=session_menu)
@@ -359,7 +353,7 @@ def run_gui(args) -> int:
     details_visible = tk.BooleanVar(value=True)
     listing = ttk.Frame(tree_frame)
     tree = ttk.Treeview(listing, columns=("nome", "estado", "tamanho"),
-                        show="headings", selectmode="browse", height=5)
+                        show="headings", selectmode="extended", height=5)
     for key, title, width in (("nome", "Nome", 200), ("estado", "Disponibilidade", 158),
                               ("tamanho", "Tamanho", 100)):
         tree.heading(key, text=title, anchor="w")
@@ -376,8 +370,26 @@ def run_gui(args) -> int:
     def render_details():
         nonlocal pending_details
         pending_details = None
-        entry = rows.get(next(iter(tree.selection()), ""))
-        if not details_visible.get() or not entry:
+        selection = tree.selection()
+        if not details_visible.get() or not selection:
+            inspector.pack_forget()
+            return
+        if len(selection) > 1:
+            if not inspector.winfo_manager():
+                active = grid if mode.get() == "grid" else listing
+                inspector.pack(side="right", fill="y", padx=(14, 0), before=active)
+            info_text.configure(state="normal")
+            info_text.delete("1.0", "end")
+            info_text.insert("end", f"{len(selection)} itens selecionados\n", "name")
+            for label, value in (("Copiar", "Ctrl+C"), ("Recortar", "Ctrl+X"),
+                                 ("Colar", "Ctrl+V")):
+                info_text.insert("end", label + "\n", "key")
+                info_text.insert("end", value + "\n", "value")
+            info_text.configure(state="disabled")
+            info_text.yview_moveto(0)
+            return
+        entry = rows.get(selection[0])
+        if not entry:
             inspector.pack_forget()
             return
         if not inspector.winfo_manager():
@@ -510,26 +522,32 @@ def run_gui(args) -> int:
             root.after_cancel(pending_details)
         pending_details = root.after(70, render_details)
         grid.redraw()
-        entry = rows.get(next(iter(tree.selection()), ""))
+        selection = tree.selection()
+        count = len(selection)
+        entry = rows.get(selection[0]) if count == 1 else None
         if entry and not actions.winfo_manager():
             actions.pack(fill="x")
         elif not entry:
             actions.pack_forget()
-        state = entry["state"] if entry else ""
-        name = entry["name"] if entry else "Nenhum item"
-        selection_name.set(name if len(name) <= 32 else name[:19] + "…" + name[-12:])
-        if entry and (search_var.get().strip() or section.get() != "home"):
-            status_var.set(entry["path"])
-        detail.set(entry["state_label"] if entry else "Selecione na lista")
-        action_buttons["fixar"].configure(text="📌  Desafixar" if state == "pinned" else "📌  Fixar")
+        if count > 1:
+            selection_name.set(f"{count} itens selecionados")
+            detail.set("Copiar (Ctrl+C) ou Recortar (Ctrl+X) e Colar (Ctrl+V).")
+        else:
+            state = entry["state"] if entry else ""
+            name = entry["name"] if entry else "Nenhum item"
+            selection_name.set(name if len(name) <= 32 else name[:19] + "…" + name[-12:])
+            if entry and (search_var.get().strip() or section.get() != "home"):
+                status_var.set(entry["path"])
+            detail.set(entry["state_label"] if entry else "Selecione na lista")
+            action_buttons["fixar"].configure(text="📌  Desafixar" if state == "pinned" else "📌  Fixar")
         enabled = {"adicionar", "nova_pasta", "atualizar"}
         if folder[0] or section.get() != "home" or search_var.get().strip():
             enabled.add("voltar")
         if entry:
             enabled.update(("abrir", "fixar", "apagar"))
-            if state == "cloud":
+            if entry["state"] == "cloud":
                 enabled.add("baixar")
-            if state in ("cached", "dir"):
+            if entry["state"] in ("cached", "dir"):
                 enabled.add("liberar")
         for key, button in action_buttons.items():
             button.configure(state="normal" if key in enabled and not busy[0] else "disabled")
@@ -613,7 +631,116 @@ def run_gui(args) -> int:
         if not selection:
             set_status("Escolha um item da lista primeiro (setas ↑ ↓).")
             return None
+        if len(selection) > 1:
+            set_status("Esta ação vale para um item de cada vez.")
+            return None
         return rows.get(selection[0])
+
+    def selected_paths() -> list[str]:
+        return [rows[iid]["path"] for iid in tree.selection() if iid in rows]
+
+    # ---------- selecionar tudo / copiar / recortar / colar ----------
+    clipboard = {"paths": [], "cut": False}
+
+    def text_widget_focused(event) -> bool:
+        widget = getattr(event, "widget", None)
+        return widget is not None and widget.winfo_class() in (
+            "Entry", "Text", "TEntry", "TCombobox")
+
+    def select_all(event=None):
+        if text_widget_focused(event):
+            return
+        tree.selection_set(*tree.get_children())
+        update_selection()
+        return "break"
+
+    def unique_dest(source: str, dest_folder: str, *, copy: bool = True) -> str:
+        """Caminho de destino sem colidir com o que já existe no cofre."""
+        name = source.rsplit("/", 1)[-1]
+        p = Path(name)
+        stem, suffix = p.stem, p.suffix
+
+        def join(n: str) -> str:
+            return f"{dest_folder}/{n}" if dest_folder else n
+
+        if not (engine.file_record(join(name)) is not None
+                or engine.is_dir(join(name))):
+            return join(name)
+        i = 2
+        while True:
+            if copy:
+                attempt = join(f"{stem} (cópia {i}){suffix}")
+            else:
+                attempt = join(f"{stem} {i}{suffix}")
+            if not (engine.file_record(attempt) is not None
+                    or engine.is_dir(attempt)):
+                return attempt
+            i += 1
+
+    def do_copy(event=None):
+        if text_widget_focused(event):
+            return
+        paths = selected_paths()
+        if not paths:
+            set_status("Escolha um ou mais itens para copiar.")
+            return
+        clipboard["paths"] = paths
+        clipboard["cut"] = False
+        set_status(f"{len(paths)} item(ns) copiado(s). Cole com Ctrl+V.")
+
+    def do_cut(event=None):
+        if text_widget_focused(event):
+            return
+        paths = selected_paths()
+        if not paths:
+            set_status("Escolha um ou mais itens para recortar.")
+            return
+        clipboard["paths"] = paths
+        clipboard["cut"] = True
+        set_status(f"{len(paths)} item(ns) recortado(s). Cole com Ctrl+V.")
+
+    async def paste_coro(dest_folder: str):
+        sources = list(clipboard["paths"])
+        cut = clipboard["cut"]
+        moved = copied = 0
+        for source in sources:
+            dest = unique_dest(source, dest_folder, copy=not cut)
+            if cut and dest == source:
+                continue  # colado no mesmo lugar: nada a fazer
+            if cut:
+                await engine.rename_path(source, dest)
+                moved += 1
+            else:
+                await engine.copy_path(source, dest)
+                copied += 1
+        if cut:
+            clipboard["paths"] = []
+            clipboard["cut"] = False
+        return moved, copied
+
+    def do_paste(event=None, destination=None):
+        if text_widget_focused(event):
+            return
+        if busy[0]:
+            return
+        if not clipboard["paths"]:
+            set_status("Nada para colar. Copie (Ctrl+C) ou recorte (Ctrl+X) primeiro.")
+            return
+        dest_folder = folder[0] if destination is None else destination
+        run_operation("colar", paste_coro(dest_folder), "Colando…")
+
+    def do_duplicate(path):
+        dest = unique_dest(path, path.rpartition("/")[0], copy=True)
+        run_operation("duplicar", engine.copy_path(path, dest), "Duplicando…")
+
+    def show_item_info(path):
+        entry = next((r for r in rows.values() if r["path"] == path), None)
+        if not entry:
+            return
+        lines = ["Propriedades", "", entry["name"].rstrip("/"), ""]
+        for label, value in vm.item_details(engine, entry):
+            lines.append(f"{label}: {value}")
+        messagebox.showinfo("Propriedades", "\n".join(lines), parent=root)
 
     def update_trash():
         items = engine.state["trash"]
@@ -697,7 +824,10 @@ def run_gui(args) -> int:
         set_busy(True, working)
         worker.submit(coro, done, tag)
 
-    recycle = TrashWindow(root, engine, run_operation, busy)
+    recycle = TrashWindow(root, engine, run_operation, busy,
+                          update_check_cmd=lambda: start_update_check(manual=True),
+                          update_auto_var=update_auto_var,
+                          toggle_update_auto=toggle_update_auto)
 
     def poll_done() -> None:
         try:
@@ -745,6 +875,8 @@ def run_gui(args) -> int:
                         "mover": "Arquivo movido.",
                         "rename": f"Renomeado para {result}" if tag == "rename" else "",
                         "nova_pasta": "Pasta criada.",
+                        "colar": "Colado.",
+                        "duplicar": "Item duplicado.",
                     }
                     if tag == "purge" and result:
                         summary = report_text(result[0]) if len(result) == 1 else (
@@ -762,6 +894,11 @@ def run_gui(args) -> int:
                             messagebox.showwarning("Itens não importados",
                                                    messages[tag] + "\n\n" + "\n".join(errors),
                                                    parent=root)
+                    if tag == "colar":
+                        moved, copied = result
+                        messages[tag] = (
+                            f"{copied} item(ns) copiado(s), {moved} movido(s)."
+                        )
                     set_status(messages.get(tag, "Pronto."))
                     if tag == "abrir" and isinstance(result, Path):
                         open_with_default_app(result)
@@ -947,7 +1084,7 @@ def run_gui(args) -> int:
         apply_appearance()
         set_status(f"Tema {theme_name[0]} de alto contraste ativado.")
 
-    settings = ttk.Menubutton(bar, text="Visualizar")
+    settings = ttk.Menubutton(bar, text="👁")
     settings.pack(side="right", padx=8)
     view = tk.Menu(settings, tearoff=False)
     settings.configure(menu=view)
@@ -1161,12 +1298,21 @@ def run_gui(args) -> int:
             update_selection()
             entry = rows[iid]
             context.add_command(label="Abrir", command=do_open)
+            context.add_separator()
+            context.add_command(label="Copiar", command=do_copy, accelerator="Ctrl+C")
+            context.add_command(label="Recortar", command=do_cut, accelerator="Ctrl+X")
+            context.add_command(label="Duplicar", command=lambda: do_duplicate(entry["path"]))
+            context.add_separator()
             context.add_command(label="Renomear…", command=do_rename, accelerator="F2")
             if entry["is_dir"]:
                 context.add_command(label="Adicionar arquivos nesta pasta…",
                                     command=lambda: do_add_file(entry["path"]))
                 context.add_command(label="Importar pasta aqui…",
                                     command=lambda: import_folder(entry["path"]))
+                if clipboard["paths"]:
+                    context.add_command(label="Colar nesta pasta",
+                                        command=lambda: do_paste(destination=entry["path"]),
+                                        accelerator="Ctrl+V")
             elif entry["state"] == "cloud":
                 context.add_command(label="Baixar", command=do_download)
             if not entry["is_dir"] or entry.get("count"):
@@ -1175,12 +1321,18 @@ def run_gui(args) -> int:
                 if entry["state"] in ("cached", "dir"):
                     context.add_command(label="Liberar espaço", command=do_release)
             context.add_separator()
+            context.add_command(label="Propriedades",
+                                command=lambda: show_item_info(entry["path"]))
+            context.add_separator()
             context.add_command(label="Mover para a lixeira…", command=do_delete)
         else:
             context.add_command(label="Adicionar arquivos…", command=do_add_file)
             context.add_command(label="Importar pasta…", command=import_folder)
             context.add_command(label="Nova pasta…", command=do_new_folder)
             context.add_command(label="Atualizar", command=do_refresh)
+            if clipboard["paths"]:
+                context.add_separator()
+                context.add_command(label="Colar", command=do_paste, accelerator="Ctrl+V")
         try:
             context.tk_popup(event.x_root, event.y_root)
         finally:
@@ -1256,6 +1408,10 @@ def run_gui(args) -> int:
         root.bind("<Command-f>", lambda _: search_entry.focus_set())
         root.bind("<Command-r>", lambda _: do_refresh())
         root.bind("<Command-Up>", lambda _: do_back())
+        root.bind("<Command-a>", select_all)
+        root.bind("<Command-c>", do_copy)
+        root.bind("<Command-x>", do_cut)
+        root.bind("<Command-v>", do_paste)
 
     # ---------- teclado ----------
     tree.bind("<Double-Button-1>", lambda e: do_open() if tree.identify_row(e.y) else None)
@@ -1263,6 +1419,10 @@ def run_gui(args) -> int:
     for surface in (tree, grid.canvas):
         surface.bind("<F2>", do_rename)
     root.bind("<Control-f>", lambda _e: search_entry.focus_set())
+    root.bind("<Control-a>", select_all)
+    root.bind("<Control-c>", do_copy)
+    root.bind("<Control-x>", do_cut)
+    root.bind("<Control-v>", do_paste)
     root.bind("<F5>", lambda _e: do_refresh())
     root.bind("<Control-r>", lambda _e: do_refresh())
     root.bind("<Control-d>", lambda _e: do_download())

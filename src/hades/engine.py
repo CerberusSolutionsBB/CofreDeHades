@@ -595,6 +595,85 @@ class Engine(TrashMixin):
             return
         raise crypto.VaultError(f"não está no cofre: {old}")
 
+    async def copy_path(self, source: str, dest: str) -> str:
+        """Copia um arquivo ou pasta para outro caminho.
+
+        Reutiliza o blob já enviado (deduplicação por conteúdo): nada
+        sobe de novo para o Telegram, só o registro de metadados do novo
+        caminho. O destino nasce "só na nuvem" e baixa quando pedido.
+        """
+        source = source.strip("/")
+        dest = dest.strip("/")
+        if not source:
+            raise crypto.VaultError("escolha o que copiar")
+        if source == dest:
+            raise crypto.VaultError("origem e destino são o mesmo lugar")
+        if dest.startswith(source + "/"):
+            raise crypto.VaultError(
+                "Uma pasta não pode ser copiada para dentro dela mesma."
+            )
+        if self.file_record(dest) is not None or self.is_dir(dest):
+            raise crypto.VaultError(f"já existe algo com esse nome: {dest}")
+
+        if self.file_record(source) is not None:
+            await self._copy_file(source, dest)
+        elif self.is_dir(source):
+            await self._copy_tree(source, dest)
+        else:
+            raise crypto.VaultError(f"não está no cofre: {source}")
+        self._save()
+        await self.publish_manifest()
+        self.log(f"copiado: {source} → {dest}")
+        return dest
+
+    async def _copy_file(self, source: str, dest: str) -> None:
+        record = self.file_record(source)
+        if record is None:
+            raise crypto.VaultError(f"não está no cofre: {source}")
+        new_record = {
+            **record,
+            "path": dest,
+            "file_id": uuid.uuid4().hex,
+            "version": uuid.uuid4().hex,
+            "parent_version": record.get("version"),
+        }
+        root = root_of(dest)
+        topic_id = await self._ensure_topic(root)
+        await self._publish_event(
+            {
+                "v": 1,
+                "op": "put",
+                "path": dest,
+                "root": root,
+                "topic_id": topic_id,
+                "device": self.device_id,
+                "record": new_record,
+                "blob": self.state.get("blobs", {}).get(record["blob_id"]),
+            }
+        )
+        self.state.setdefault("files", {})[dest] = new_record
+        self._set_cloud(dest)
+
+    async def _copy_tree(self, source: str, dest: str) -> None:
+        prefix = source + "/"
+        # Recria a árvore de pastas (inclusive as vazias) no destino.
+        dirs = sorted(
+            d
+            for d in self.directories()
+            if d == source or d.startswith(prefix)
+        )
+        for directory in dirs:
+            target = dest + directory[len(source):]
+            if target not in self.state.setdefault("dirs", []):
+                self.state["dirs"].append(target)
+                await self._publish_event(
+                    {"v": 1, "op": "mkdir", "path": target,
+                     "device": self.device_id}
+                )
+        for path in sorted(self._paths_under(source)):
+            target = dest + path[len(source):]
+            await self._copy_file(path, target)
+
     async def upload_local_path(self, path: str) -> dict:
         """Envia o arquivo já gravado no cache interno (GUI/montagem)."""
         path = path.strip("/")

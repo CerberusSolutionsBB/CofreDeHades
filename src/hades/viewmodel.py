@@ -30,6 +30,10 @@ STATES = {
 # Atalhos: (combinação, ação, descrição para a ajuda e leitores de tela)
 SHORTCUTS = [
     ("Ctrl+F", "buscar", "Ir para a busca"),
+    ("Ctrl+A", "selecionar_tudo", "Selecionar todos os itens da lista"),
+    ("Ctrl+C", "copiar", "Copiar os itens selecionados"),
+    ("Ctrl+X", "recortar", "Recortar os itens selecionados"),
+    ("Ctrl+V", "colar", "Colar na pasta atual"),
     ("F5 ou Ctrl+R", "atualizar", "Atualizar a lista"),
     ("Enter", "abrir", "Abrir a pasta ou baixar e abrir o arquivo"),
     ("F2", "renomear", "Renomear o arquivo ou pasta selecionado"),

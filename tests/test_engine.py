@@ -225,3 +225,35 @@ def test_index_encrypted_roundtrip(tmp_path):
         raise AssertionError("chave errada deveria falhar")
     except crypto.IntegrityError:
         pass
+
+
+def test_copy_path_reuses_blob_and_copies_tree(tmp_path):
+    gateway = FakeGateway()
+    master = os.urandom(32)
+    a, dir_a = make_engine(tmp_path, gateway, master, "linux")
+    b, dir_b = make_engine(tmp_path, gateway, master, "mac")
+
+    run(a.write_bytes("Pasta/doc.txt", b"conteudo"))
+    run(a.mkdir("Pasta/vazia"))
+    run(a.write_bytes("foto.bin", b"z" * 500))
+    uploads_before = len(gateway.blob_uploads)
+
+    # Copiar arquivo: deduplica o conteúdo, não sobe nada de novo.
+    run(a.copy_path("foto.bin", "foto-copia.bin"))
+    assert len(gateway.blob_uploads) == uploads_before
+    assert a.file_record("foto-copia.bin") is not None
+
+    # Copiar pasta: preserva a subpasta vazia e o arquivo.
+    run(a.copy_path("Pasta", "Pasta-copia"))
+    assert a.is_dir("Pasta-copia/vazia")
+    assert a.file_record("Pasta-copia/doc.txt") is not None
+
+    # O outro computador enxerga as cópias, sem baixar nada de imediato.
+    run(b.rebuild_from_remote())
+    run(b.sync_once())
+    names = {e["name"] for e in b.list_entries("")}
+    assert "foto-copia.bin" in names and "Pasta-copia" in names
+    run(b.materialize("Pasta-copia/doc.txt"))
+    assert (dir_b / "Pasta-copia" / "doc.txt").read_text() == "conteudo"
+    run(b.materialize("foto-copia.bin"))
+    assert (dir_b / "foto-copia.bin").read_bytes() == b"z" * 500

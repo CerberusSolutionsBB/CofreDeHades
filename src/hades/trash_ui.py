@@ -44,8 +44,12 @@ def report_text(report):
 
 
 class TrashWindow:
-    def __init__(self, root, engine, submit, busy):
+    def __init__(self, root, engine, submit, busy,
+                 update_check_cmd=None, update_auto_var=None, toggle_update_auto=None):
         self.root, self.engine, self.submit, self.busy = root, engine, submit, busy
+        self.update_check_cmd = update_check_cmd
+        self.update_auto_var = update_auto_var
+        self.toggle_update_auto = toggle_update_auto
         self.window = None
 
     def open(self, settings=False):
@@ -104,6 +108,15 @@ class TrashWindow:
         ttk.Label(config, text="Desative a exclusão automática para guardar por tempo indeterminado.\n"
                   "O prazo conta desde a data de entrada na lixeira.").pack(anchor="w", pady=10)
         ttk.Button(config, text="Salvar configurações", command=self.save).pack(anchor="w", pady=8)
+        if self.update_check_cmd is not None:
+            ttk.Separator(config).pack(fill="x", pady=12)
+            ttk.Label(config, text="Atualizações do aplicativo").pack(anchor="w", pady=(12, 8))
+            if self.update_auto_var is not None:
+                ttk.Checkbutton(config, text="Verificar atualização ao abrir",
+                                variable=self.update_auto_var,
+                                command=self.toggle_update_auto).pack(anchor="w", pady=6)
+            ttk.Button(config, text="Verificar atualizações agora",
+                       command=self.update_check_cmd).pack(anchor="w", pady=8)
         self.load_policy()
         self.refresh()
         self.book.select(2 if settings else 0)
