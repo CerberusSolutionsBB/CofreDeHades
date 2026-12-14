@@ -25,7 +25,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            git ca-certificates libpython3.10 python3-venv python3-tk binutils xvfb xauth xdotool fonts-dejavu-core
+            git ca-certificates libpython3.10 python3-venv python3-tk binutils xvfb xauth xdotool fonts-dejavu-core desktop-file-utils libglib2.0-bin
           getconf GNU_LIBC_VERSION
           python3 -m venv /opt/hades-build
           echo "/opt/hades-build/bin" >> "$GITHUB_PATH"
@@ -40,6 +40,14 @@ jobs:
         run: python packaging/build.py
       - name: Testar instalação e abertura da interface no executável
         run: xvfb-run -a bash packaging/test-linux.sh
+      - name: Gerar, instalar e testar pacote Ubuntu
+        run: |
+          bash packaging/build-deb.sh
+          apt-get install -y --no-install-recommends ./cofre-de-hades-*-ubuntu-amd64.deb
+          xvfb-run -a bash packaging/test-linux.sh --deb
+          apt-get remove -y cofre-de-hades
+          test ! -e /usr/bin/cofre-de-hades
+          test ! -e /usr/share/applications/br.cerberus.CofreDeHades.desktop
       - name: Empacotar
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"
@@ -48,11 +56,12 @@ jobs:
           cp packaging/instalar-linux.sh packaging/desinstalar-linux.sh pacote/
           cp README.md pacote/
           tar -czf "cofre-de-hades-v${VERSAO}-linux-x86_64.tar.gz" -C pacote .
-          sha256sum "cofre-de-hades-v${VERSAO}-linux-x86_64.tar.gz" > SHA256SUMS-linux.txt
+          sha256sum cofre-de-hades-*-ubuntu-amd64.deb "cofre-de-hades-v${VERSAO}-linux-x86_64.tar.gz" > SHA256SUMS-linux.txt
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
+            cofre-de-hades-*-ubuntu-amd64.deb
             cofre-de-hades-*-linux-x86_64.tar.gz
             SHA256SUMS-linux.txt
 
@@ -88,21 +97,46 @@ jobs:
             SHA256SUMS-macos.txt
 
   release:
-    needs: [linux, macos]
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: anexos
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: anexos/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+  site_linux:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    concurrency: site-downloads
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 packaging/update_site.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  anexar_macos:
+    needs: [release, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: anexos
           merge-multiple: true
-      - name: Juntar conferências
+      - name: Adicionar o Mac à mesma versão e consolidar as conferências
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd anexos
           cat SHA256SUMS-linux.txt SHA256SUMS-macos.txt > SHA256SUMS.txt
-          rm SHA256SUMS-linux.txt SHA256SUMS-macos.txt
-          ls -la
-      - name: Publicar Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: anexos/*
-          generate_release_notes: true
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber cofre-de-hades-*-macos.zip SHA256SUMS.txt

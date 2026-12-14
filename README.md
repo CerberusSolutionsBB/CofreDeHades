@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.24.2 (compatibilidade do executável Linux)
+# Cofre de Hades — v0.25.0 (instalador .deb para Ubuntu)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -35,6 +35,18 @@ O programa mostra qual conta foi conectada e **pede confirmação de que é a
 dedicada antes de criar qualquer coisa**.
 
 ## Instalação (Linux e Mac)
+
+### Ubuntu 22.04 ou posterior (Intel e AMD de 64 bits)
+
+Baixe o [.deb no site oficial](https://cerberussolutionsbb.github.io/CofreDeHades/#baixar).
+Clique com o botão direito no arquivo e escolha **Abrir com** e o instalador de
+aplicativos do Ubuntu. Clique em **Instalar**, confirme a senha do computador
+e procure **Cofre de Hades** nos aplicativos. Não extraia o pacote.
+
+O pacote instala o programa em `/usr/bin/cofre-de-hades`. Se você instalou
+uma cópia antiga pelo arquivo compactado, o atalho local pode continuar
+abrindo essa cópia. Encerre o aplicativo e use o desinstalador do pacote
+antigo para retirar o atalho local. Os dados do cofre ficam fora do .deb.
 
 ### Executável Linux
 

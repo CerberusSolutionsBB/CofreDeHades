@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Cofre de Hades
+GenericName=Gerenciador de arquivos criptografados
+Comment=Sincronize seus arquivos criptografados pelo Telegram
+Exec=/usr/bin/cofre-de-hades gui
+TryExec=/usr/bin/cofre-de-hades
+Icon=folder-locked
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+Keywords=Hades;Cofre;Telegram;

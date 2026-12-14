@@ -65,6 +65,10 @@ TECHNOLOGIES = [
 
 # (versão, data, título, [mudanças])
 VERSIONS = [
+    ("0.25.0", "14/12/2026", "Instalador para Ubuntu", [
+        "Pacote .deb para Ubuntu 22.04 ou posterior em computadores x86_64.",
+        "Instalação gráfica com atalho no menu de aplicativos.",
+    ]),
     ("0.24.2", "14/12/2026", "Abertura no Linux", [
         "Verifica a janela de acesso sem depender da codificação do título no X11.",
     ]),

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador do Cofre de Hades (v0.24.2 — compatibilidade do executável Linux) para Linux e macOS.
+# Instalador do Cofre de Hades (v0.25.0 — instalador .deb para Ubuntu) para Linux e macOS.
 # Cria um ambiente virtual isolado e um atalho `hades` em ~/.local/bin.
 set -euo pipefail
 
@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="${HOME}/.local/share/cofre-de-hades/venv"
 BIN_DIR="${HOME}/.local/bin"
 
-echo "== Cofre de Hades — instalação (v0.24.2 — compatibilidade do executável Linux) =="
+echo "== Cofre de Hades — instalação (v0.25.0 — instalador .deb para Ubuntu) =="
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Erro: python3 não encontrado."
