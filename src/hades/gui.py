@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.2).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.3).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -334,16 +334,19 @@ def run_gui(args) -> int:
     # Aviso de atualização: escondido até haver versão nova. Ícone +
     # texto (nunca só cor), botões com rótulo claro e alcançáveis por
     # teclado; "Agora não" dispensa aquela versão.
-    update_banner = ttk.Frame(root, style="Update.TFrame", padding=(20, 10))
+    update_banner = ttk.Frame(root, style="Update.TFrame")
+    ttk.Frame(update_banner, width=4, style="Stripe.TFrame").pack(side="left", fill="y")
+    warning = ttk.Label(update_banner, text="⚠", style="Warning.TLabel")
+    warning.pack(side="left", padx=(12, 10))
     update_var = tk.StringVar()
-    ttk.Button(update_banner, text="Agora não",
-               command=lambda: dismiss_update()).pack(side="right")
-    ttk.Button(update_banner, text="⬆  Ver novidades",
-               command=lambda: open_update_page()).pack(
-        side="right", padx=(0, 8))
-    ttk.Label(update_banner, textvariable=update_var,
-              style="Update.TLabel", anchor="w").pack(
-        side="left", fill="x", expand=True)
+    ttk.Button(update_banner, text="Agora não", style="Later.TButton",
+               command=lambda: dismiss_update()).pack(side="right", padx=(5, 8))
+    ttk.Button(update_banner, text="Ver novidades", style="Release.TButton",
+               command=lambda: open_update_page()).pack(side="right", pady=9)
+    update_text = ttk.Label(update_banner, textvariable=update_var, justify="left",
+                            style="Update.TLabel", anchor="w", width=1)
+    update_text.pack(side="left", fill="x", expand=True, padx=(0, 8), pady=9)
+    update_text.bind("<Configure>", lambda e: update_text.configure(wraplength=max(1, e.width - 4)))
 
     footer = ttk.Frame(root, padding=(14, 3))
     footer.pack(side="bottom", fill="x")
@@ -624,10 +627,10 @@ def run_gui(args) -> int:
     def show_update(info) -> None:
         pending_update[0] = info
         update_var.set(
-            f"⬆  Nova versão disponível: v{info.latest} "
-            f"(você está na v{info.current}).")
+            f"Atualização disponível · v{info.latest}\n"
+            f"Versão instalada · v{info.current}")
         if not update_banner.winfo_manager():
-            update_banner.pack(fill="x", after=header)
+            update_banner.pack(fill="x", after=header, padx=16, pady=(0, 10))
         set_status(f"Nova versão do Cofre de Hades disponível: "
                    f"v{info.latest}. Use o botão Ver novidades.")
 
@@ -1274,8 +1277,22 @@ def run_gui(args) -> int:
         style.configure("Nav.TCheckbutton", background=tint, anchor="w", padding=(10, 3))
         style.map("Nav.TCheckbutton", background=[("active", bg)],
                   foreground=[("active", accent)])
-        style.configure("Update.TFrame", background=tint)
-        style.configure("Update.TLabel", background=tint, font=font(True))
+        notice = "#432a13" if dark else "#fff1db"
+        notice_text = "#ffdcac" if dark else "#783600"
+        orange = "#ffab45" if dark else "#aa4300"
+        on_orange = "#321800" if dark else "#ffffff"
+        style.configure("Update.TFrame", background=notice)
+        style.configure("Stripe.TFrame", background="#f58714")
+        style.configure("Warning.TLabel", background=notice, foreground=orange, font=font(True, 8))
+        set_symbol(warning, "exclamationmark.triangle.fill", orange, size + 12)
+        style.configure("Update.TLabel", background=notice, foreground=notice_text, font=font(True))
+        for kind, fill, text, hover in (
+            ("Release.TButton", orange, on_orange, "#ffc478" if dark else "#893500"),
+            ("Later.TButton", notice, notice_text, "#633b16" if dark else "#ffe1ae"),
+        ):
+            style.configure(kind, background=fill, foreground=text, font=font(True),
+                            borderwidth=0, padding=(10, 6), focuscolor=text)
+            style.map(kind, background=[("active", hover)], foreground=[("active", text)])
         style.configure("Active.TButton", background="#383f4c" if dark else "#dce7f6", foreground=accent, anchor="w",
                         borderwidth=0, font=font(True), padding=(10, 3))
         style.configure("Panel.TFrame", background=tint)
