@@ -56,16 +56,16 @@ DEFAULT_FONT_INDEX = 0  # 10 pt
 # principais). "sistema" usa as cores padrão do Tk/ttk.
 THEMES = {
     "claro": {
-        "fundo": "#ffffff", "texto": "#111111", "suave": "#444444",
-        "destaque": "#0b5394", "destaque_texto": "#ffffff",
+        "fundo": "#ffffff", "texto": "#1d1d1f", "suave": "#59595e",
+        "destaque": "#0062c4", "destaque_texto": "#ffffff",
         "borda": "#767676", "erro": "#b00020", "ok": "#146c2e",
-        "selecao": "#0b5394", "selecao_texto": "#ffffff",
+        "selecao": "#0062c4", "selecao_texto": "#ffffff",
     },
     "escuro": {
-        "fundo": "#16181d", "texto": "#f5f5f5", "suave": "#c9c9c9",
-        "destaque": "#8ab8ff", "destaque_texto": "#0b1c33",
+        "fundo": "#1c1c1e", "texto": "#f5f5f5", "suave": "#c9c9c9",
+        "destaque": "#82baff", "destaque_texto": "#0b1c33",
         "borda": "#9a9a9a", "erro": "#ff9d9d", "ok": "#8fe3a8",
-        "selecao": "#8ab8ff", "selecao_texto": "#0b1c33",
+        "selecao": "#82baff", "selecao_texto": "#0b1c33",
     },
 }
 

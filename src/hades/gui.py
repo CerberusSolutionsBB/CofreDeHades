@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.19.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.20.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -168,7 +168,8 @@ def run_gui(args) -> int:
     root.geometry("1080x710")
 
     font_index = [vm.DEFAULT_FONT_INDEX]
-    theme_name = ["claro"]
+    from .mac_visuals import dark_appearance, symbol
+    theme_name = ["escuro" if dark_appearance() else "claro"]
 
     def font(bold: bool = False, bigger: int = 0):
         size = vm.font_size(font_index[0]) + bigger
@@ -253,9 +254,9 @@ def run_gui(args) -> int:
 
     style = ttk.Style(root)
     style.theme_use("clam")
-    panel = ttk.Frame(root, style="Panel.TFrame", padding=(14, 20))
+    panel = ttk.Frame(root, style="Panel.TFrame", padding=(12, 16))
     panel.pack(side="left", fill="y")
-    ttk.Label(panel, text="Cofre de Hades", style="Brand.TLabel").pack(anchor="w", pady=(0,20))
+    ttk.Label(panel, text="Cofre de Hades", style="Brand.TLabel").pack(anchor="w", padx=8, pady=(3,18))
     section = tk.StringVar(value="home")
     sections = {"home": "Meus arquivos", "pinned": "Fixados", "cached": "Neste computador",
                 "docs": "Documentos", "images": "Imagens", "media": "Áudio e vídeo"}
@@ -277,8 +278,9 @@ def run_gui(args) -> int:
     trash_button = ttk.Button(panel, text="Lixeira", style="Nav.TButton",
                               command=lambda: recycle.open())
     trash_button.pack(fill="x", pady=(6, 1))
-    ttk.Button(panel, text="⚙    Configurações", style="Nav.TButton",
-               command=lambda: recycle.open(settings=True)).pack(fill="x")
+    settings_button = ttk.Button(panel, text="⚙    Configurações", style="Nav.TButton",
+               command=lambda: recycle.open(settings=True))
+    settings_button.pack(fill="x")
     update_auto_var = tk.BooleanVar(
         value=cfgmod.load_config().update_check_enabled)
 
@@ -291,14 +293,12 @@ def run_gui(args) -> int:
                       if cfg.update_check_enabled else "desligada."))
 
     ttk.Separator(panel).pack(fill="x", pady=8)
-    header = ttk.Frame(root, padding=(20, 16))
+    header = ttk.Frame(root, padding=(14, 9))
     header.pack(fill="x")
     breadcrumb_var = tk.StringVar()
     search_var = tk.StringVar()
     cache_var = tk.StringVar()
     empty_var = tk.StringVar()
-    selection_name = tk.StringVar()
-    detail = tk.StringVar()
     action_buttons = {}
 
     def add_button(parent, key, title, command, kind="TButton"):
@@ -312,11 +312,18 @@ def run_gui(args) -> int:
         else:
             panel.pack(side="left", fill="y", before=header)
 
-    ttk.Button(header, text="☰", command=toggle_sidebar).pack(side="left", padx=(0, 8))
-    ttk.Label(header, textvariable=breadcrumb_var, style="Title.TLabel",
+    sidebar_button = ttk.Button(header, text="☰", style="Icon.TButton", command=toggle_sidebar)
+    sidebar_button.pack(side="left")
+    back_button = add_button(header, "voltar", "Voltar", lambda: do_back(), "Icon.TButton")
+    back_button.pack(side="left", padx=(4, 0))
+    ttk.Label(header, textvariable=breadcrumb_var, width=1, style="Title.TLabel",
               anchor="w").pack(side="left", padx=12, fill="x", expand=True)
     avatar_button = profile_button(header, engine, font)
     avatar_button.pack(side="right", padx=(12, 0))
+    details_visible = tk.BooleanVar(value=True)
+    info_button = ttk.Button(header, text="Informações", style="On.Icon.TButton",
+                             command=lambda: toggle_details())
+    info_button.pack(side="right", padx=(6, 0))
     upload_button = add_button(header, "adicionar", "Adicionar arquivos",
                                lambda: do_add_file(), "Upload.Icon.TButton")
     upload_button.pack(side="right")
@@ -341,7 +348,7 @@ def run_gui(args) -> int:
     footer = ttk.Frame(root, padding=(20, 10))
     footer.pack(side="bottom", fill="x")
     progress = ttk.Progressbar(footer, mode="indeterminate", length=90)
-    session_button = ttk.Menubutton(footer, text="👤")
+    session_button = ttk.Menubutton(footer, text="Sessão")
     session_button.pack(side="right", padx=(10, 0))
     session_menu = tk.Menu(session_button, tearoff=False)
     session_button.configure(menu=session_menu)
@@ -353,10 +360,30 @@ def run_gui(args) -> int:
     main.pack(fill="both", expand=True, padx=(20, 14))
     search = ttk.Frame(main)
     search.pack(fill="x", pady=(0, 12))
-    ttk.Label(search, text="Buscar em todo o cofre").pack(side="left", padx=(0, 8))
-    ttk.Button(search, text="Limpar", command=lambda: search_var.set("")).pack(side="right")
-    search_entry = ttk.Entry(search, textvariable=search_var, width=8)
-    search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=3)
+    search_box = ttk.Frame(search, style="Search.TFrame", padding=(10, 3))
+    search_box.pack(side="left", fill="x", expand=True, padx=(0, 12))
+    magnifier = ttk.Label(search_box, text="Buscar", style="Search.TLabel")
+    magnifier.pack(side="left", padx=(0, 6))
+    clear_button = ttk.Button(search_box, text="×", style="Search.Icon.TButton",
+                              command=lambda: search_var.set(""))
+    clear_button.pack(side="right")
+    search_entry = ttk.Entry(search_box, textvariable=search_var, width=8, style="Search.TEntry")
+    search_entry.pack(side="left", fill="x", expand=True, ipady=3)
+    hint = ttk.Label(search_entry, text="Buscar em todo o cofre", style="Search.TLabel")
+    hint.configure(cursor="xterm")
+    hint.bind("<Button-1>", lambda _: search_entry.focus_set())
+
+    def search_hint(*_):
+        if search_var.get() or root.focus_get() == search_entry:
+            hint.place_forget()
+        else:
+            hint.place(x=5, rely=.5, anchor="w")
+        clear_button.state(["!disabled" if search_var.get() else "disabled"])
+
+    search_entry.bind("<FocusIn>", search_hint)
+    search_entry.bind("<FocusOut>", search_hint)
+    search_var.trace_add("write", search_hint)
+    search_hint()
     bar = ttk.Frame(main)
     bar.pack(side="bottom", fill="x", pady=(10, 0))
     search_info_var = tk.StringVar()
@@ -370,7 +397,6 @@ def run_gui(args) -> int:
                         highlightthickness=0, state="disabled", exportselection=False)
     auto_scroll(info_text)
     info_text.pack(fill="both", expand=True)
-    details_visible = tk.BooleanVar(value=True)
     listing = ttk.Frame(tree_frame)
     tree = ttk.Treeview(listing, columns=("nome", "estado", "tamanho"),
                         show="headings", selectmode="extended", height=5)
@@ -429,12 +455,6 @@ def run_gui(args) -> int:
         info_button.configure(style="On.Icon.TButton" if details_visible.get() else "Icon.TButton")
         render_details()
 
-    back_button = add_button(search, "voltar", "Voltar", lambda: do_back(), "Icon.TButton")
-    back_button.pack(side="right", padx=(0, 8))
-    info_button = ttk.Button(search, text="Informações", style="On.Icon.TButton",
-                             command=toggle_details)
-    info_button.pack(side="right", padx=(0, 4))
-
     def tooltip(widget, description):
         pending = popup = None
 
@@ -483,6 +503,8 @@ def run_gui(args) -> int:
             return "Subir uma pasta (Backspace)"
         return "Voltar · Você já está na pasta principal"
 
+    tooltip(sidebar_button, lambda: "Ocultar barra lateral" if panel.winfo_manager() else "Mostrar barra lateral")
+    tooltip(clear_button, lambda: "Limpar busca (Esc)")
     tooltip(avatar_button, lambda: avatar_button.cget("text"))
     tooltip(folder_button, lambda: "Criar uma nova pasta")
     tooltip(upload_button, lambda: "Adicionar um ou mais arquivos ao cofre")
@@ -506,33 +528,30 @@ def run_gui(args) -> int:
                 tree.see(tree.focus())
         focus_files()
 
-    for value, label in [("list", "☰ Lista"), ("grid", "▦ Grade")]:
-        ttk.Radiobutton(bar, text=label, value=value, variable=mode,
-                        command=switch).pack(side="right", padx=5)
+    modes = {}
+    for value, label in [("list", "Lista"), ("grid", "Grade")]:
+        control = ttk.Radiobutton(search, text=label, value=value, variable=mode,
+                                  style="View.TRadiobutton", command=switch)
+        control.pack(side="right")
+        modes[value] = control
+        tooltip(control, lambda title=label: "Mostrar em " + title.lower())
     empty_label = ttk.Label(tree_frame, textvariable=empty_var, justify="center",
                             style="Empty.TLabel", wraplength=350)
 
     actions = ttk.Frame(panel, style="Panel.TFrame")
 
-    def panel_label(**kwargs):
-        label = ttk.Label(actions, style="Panel.TLabel", **kwargs)
-        label.pack(anchor="w", fill="x", pady=(0, 8))
-        return label
-
-
-    name_label = panel_label(textvariable=selection_name, wraplength=185)
-    panel_label(textvariable=detail, wraplength=185)
+    ttk.Label(actions, text="Ações", style="Caption.TLabel").pack(anchor="w", padx=10, pady=(2, 4))
     for key, title, callback, kind in [
-        ("abrir", "↗  Abrir", lambda: do_open(), "Accent.TButton"),
-        ("baixar", "↓  Baixar", lambda: do_download(), "TButton"),
-        ("fixar", "📌  Fixar", lambda: do_pin(), "TButton"),
-        ("liberar", "☁  Liberar espaço", lambda: do_release(), "TButton"),
-        ("apagar", "🗑  Mover para a lixeira…", lambda: do_delete(), "Danger.TButton"),
+        ("abrir", "Abrir", lambda: do_open(), "TButton"),
+        ("baixar", "Baixar", lambda: do_download(), "TButton"),
+        ("fixar", "Fixar", lambda: do_pin(), "TButton"),
+        ("liberar", "Liberar espaço", lambda: do_release(), "TButton"),
+        ("apagar", "Mover para a lixeira…", lambda: do_delete(), "Danger.TButton"),
     ]:
         add_button(actions, key, title, callback,
                    "Action.TButton" if kind == "TButton" else kind).pack(
-            fill="x", pady=(14 if key == "apagar" else 3, 3))
-    cache_bar = ttk.Progressbar(panel, maximum=100, length=185)
+            fill="x", pady=1)
+    cache_bar = ttk.Progressbar(panel, maximum=100, length=185, style="Cache.Horizontal.TProgressbar")
     cache_bar.pack(side="bottom", fill="x", pady=(6, 0))
     ttk.Label(panel, textvariable=cache_var, style="Panel.TLabel").pack(
         side="bottom", anchor="w", pady=(12, 0))
@@ -550,17 +569,12 @@ def run_gui(args) -> int:
             actions.pack(fill="x")
         elif not entry:
             actions.pack_forget()
-        if count > 1:
-            selection_name.set(f"{count} itens selecionados")
-            detail.set("Copiar (Ctrl+C) ou Recortar (Ctrl+X) e Colar (Ctrl+V).")
-        else:
-            state = entry["state"] if entry else ""
-            name = entry["name"] if entry else "Nenhum item"
-            selection_name.set(name if len(name) <= 32 else name[:19] + "…" + name[-12:])
-            if entry and (search_var.get().strip() or section.get() != "home"):
+        if entry:
+            if search_var.get().strip() or section.get() != "home":
                 status_var.set(entry["path"])
-            detail.set(entry["state_label"] if entry else "Selecione na lista")
-            action_buttons["fixar"].configure(text="📌  Desafixar" if state == "pinned" else "📌  Fixar")
+            label = "Desafixar" if entry["state"] == "pinned" else "Fixar"
+            pin = action_buttons["fixar"]
+            pin.configure(text=("  " if hasattr(pin, "symbol") else "") + label)
         enabled = {"adicionar", "nova_pasta", "atualizar"}
         if folder[0] or section.get() != "home" or search_var.get().strip():
             enabled.add("voltar")
@@ -773,7 +787,7 @@ def run_gui(args) -> int:
         label = f"🗑    Lixeira ({len(items)})"
         if pending or due:
             label += "  ⚠"
-        trash_button.configure(text=label)
+        trash_button.configure(text=label.replace("🗑  ", "") if hasattr(trash_button, "symbol") else label)
         recycle.refresh()
         if pending:
             sync_status(f"Lixeira · {pending} exclusão(ões) pendente(s)")
@@ -1115,7 +1129,7 @@ def run_gui(args) -> int:
         apply_appearance()
         set_status(f"Tema {theme_name[0]} de alto contraste ativado.")
 
-    settings = ttk.Menubutton(bar, text="👁")
+    settings = ttk.Menubutton(bar, text="Visualização")
     settings.pack(side="right", padx=8)
     view = tk.Menu(settings, tearoff=False)
     settings.configure(menu=view)
@@ -1137,12 +1151,33 @@ def run_gui(args) -> int:
     style.element_create("Hades.thumb", "image", thumb, ("active", thumb_hover),
                          border=2, sticky="nswe")
 
+    style.layout("View.TRadiobutton", style.layout("TButton"))
+    from PIL import Image, ImageDraw, ImageTk
+
+    def rounded(color):
+        tile = Image.new("RGBA", (72, 72))
+        ImageDraw.Draw(tile).rounded_rectangle((0, 0, 71, 71), radius=24, fill=color)
+        return tile.resize((24, 24), Image.Resampling.LANCZOS)
+
+    search_tile = ImageTk.PhotoImage(rounded("#f2f2f4"))
+    style.element_create("Search.rounded", "image", search_tile, border=10, sticky="nswe")
+    style.layout("Search.TFrame", [("Search.rounded", {"sticky": "nswe", "children": [
+        ("Frame.padding", {"sticky": "nswe"})]})])
+
+    def set_symbol(widget, name, color, size, label=None):
+        image = symbol(name, color, size)
+        if image:
+            widget.symbol = image
+            widget.configure(image=image, compound="none" if label is None else "left")
+            if label is not None:
+                widget.configure(text="  " + label)
+
     def apply_appearance() -> None:
         theme = vm.THEMES[theme_name[0]]
         dark = theme_name[0] == "escuro"
         bg, fg = theme["fundo"], theme["texto"]
-        tint = "#20252e" if dark else "#f4f6f9"
-        edge = "#47546b" if dark else "#d3dce8"
+        tint = "#2c2c2e" if dark else "#f2f2f4"
+        edge = "#48484a" if dark else "#dedee2"
         accent, ink = theme["destaque"], theme["destaque_texto"]
         size = vm.font_size(font_index[0])
         root.configure(background=bg)
@@ -1154,7 +1189,7 @@ def run_gui(args) -> int:
         info_text.tag_configure("name", font=font(True, 3), spacing3=6)
         info_text.tag_configure("key", font=font(True), foreground=theme["suave"], spacing1=12)
         info_text.tag_configure("value", spacing1=2, spacing3=4)
-        style.configure("Brand.TLabel", background=tint, font=font(True, 5))
+        style.configure("Brand.TLabel", background=tint, font=font(True, 3))
         style.configure("Caption.TLabel", background=tint, foreground=theme["suave"],
                         font=font(True))
         thumb.put("#637287" if dark else "#aab5c4", to=(0, 0, 8, 8))
@@ -1162,17 +1197,46 @@ def run_gui(args) -> int:
         style.configure("Icon.TButton", padding=7, anchor="center",
                         borderwidth=0, relief="flat", background=bg)
         style.configure("On.Icon.TButton", background=tint)
-        style.configure("Upload.Icon.TButton", background=accent)
+        style.configure("Upload.Icon.TButton", background=bg)
         for kind in ("Icon.TButton", "On.Icon.TButton", "Upload.Icon.TButton"):
-            hover = ("#accfff" if dark else "#09457e") if kind.startswith("Upload") else edge
+            hover = edge
             style.map(kind, background=[("disabled", tint), ("active", hover)],
-                      focuscolor=[("focus", ink if kind.startswith("Upload") else accent)])
+                      focuscolor=[("focus", accent)])
         for button, icon in ((folder_button, "folder"), (upload_button, "upload"),
                              (back_button, "back"), (info_button, "info")):
-            normal = toolbar_icon(icon, ink if icon == "upload" else accent, size + 12)
-            muted = toolbar_icon(icon, "#8593a7", size + 12)
+            name = {"folder": "folder.badge.plus", "upload": "square.and.arrow.up",
+                    "back": "chevron.left", "info": "info.circle"}[icon]
+            normal = symbol(name, accent, size + 9) or toolbar_icon(icon, accent, size + 10)
+            muted = symbol(name, "#89898e", size + 9) or toolbar_icon(icon, "#89898e", size + 10)
             button.icons = (normal, muted)
             button.configure(image=(normal, "disabled", muted), compound="none")
+        for key, icon in (("abrir", "arrow.up.forward.square"), ("baixar", "arrow.down.circle"),
+                          ("fixar", "pin"), ("liberar", "icloud"), ("apagar", "trash")):
+            button = action_buttons[key]
+            color = theme["erro"] if key == "apagar" else accent
+            set_symbol(button, icon, color, size + 5, button.cget("text").strip())
+        set_symbol(sidebar_button, "sidebar.left", fg, size + 10)
+        set_symbol(magnifier, "magnifyingglass", theme["suave"], size + 4)
+        set_symbol(clear_button, "xmark.circle.fill", theme["suave"], size + 5)
+        for key, name in zip(sections, ("icloud", "pin", "desktopcomputer",
+                                        "doc.text", "photo", "play.rectangle")):
+            set_symbol(nav[key], name, accent, size + 6, sections[key])
+        set_symbol(settings_button, "gearshape", accent, size + 6, "Configurações")
+        set_symbol(trash_button, "trash", accent, size + 6,
+                   trash_button.cget("text").replace("🗑", "").strip())
+        for key, name in (("grid", "square.grid.2x2"), ("list", "list.bullet")):
+            set_symbol(modes[key], name, fg, size + 6)
+        style.configure("View.TRadiobutton", background=tint, padding=(10, 7),
+                        borderwidth=0, relief="flat", anchor="center")
+        style.map("View.TRadiobutton", background=[("selected", edge), ("active", tint)],
+                  focuscolor=[("focus", accent)])
+        search_tile.paste(rounded(tint))
+        style.configure("Search.TFrame", background=bg)
+        style.configure("Search.TLabel", background=tint, foreground=theme["suave"])
+        style.configure("Search.TEntry", fieldbackground=tint, borderwidth=0,
+                        bordercolor=tint, lightcolor=tint, darkcolor=tint)
+        style.configure("Search.Icon.TButton", background=tint, padding=4)
+        style.map("Search.Icon.TButton", background=[("active", edge), ("!active", tint)])
         for direction in ("Vertical", "Horizontal"):
             scrollbar = direction + ".TScrollbar"
             style.layout(scrollbar, [(scrollbar + ".trough", {"sticky": "nswe", "children": [
@@ -1181,28 +1245,29 @@ def run_gui(args) -> int:
                             troughcolor=tint, background=edge, bordercolor=tint,
                             lightcolor=edge, darkcolor=edge)
             style.map(scrollbar, background=[("active", theme["suave"])])
-        style.configure("Nav.TButton", background=tint, anchor="w", borderwidth=0, padding=(10, 4))
-        style.configure("Nav.TCheckbutton", background=tint, anchor="w", padding=(10, 4))
+        style.configure("Nav.TButton", background=tint, anchor="w", borderwidth=0, padding=(10, 3))
+        style.configure("Nav.TCheckbutton", background=tint, anchor="w", padding=(10, 3))
         style.map("Nav.TCheckbutton", background=[("active", bg)],
                   foreground=[("active", accent)])
         style.configure("Update.TFrame", background=tint)
         style.configure("Update.TLabel", background=tint, font=font(True))
-        style.configure("Active.TButton", background=bg, foreground=accent, anchor="w",
-                        borderwidth=0, font=font(True), padding=(10, 4))
+        style.configure("Active.TButton", background="#383f4c" if dark else "#dce7f6", foreground=accent, anchor="w",
+                        borderwidth=0, font=font(True), padding=(10, 3))
         style.configure("Panel.TFrame", background=tint)
         style.configure("Panel.TLabel", background=tint)
-        style.configure("Title.TLabel", font=font(True, 7))
+        style.configure("Title.TLabel", font=font(True, 5))
         style.configure("Empty.TLabel", font=font(True, 2), anchor="center")
         style.configure("Muted.TLabel", foreground=theme["suave"])
-        name_label.configure(font=font(True, 2))
+
         search_entry.configure(font=font())
         style.configure("TEntry", fieldbackground=bg, insertcolor=fg, padding=5)
+        style.map("Search.TEntry", bordercolor=[("focus", accent)])
         style.configure("TButton", padding=(10, 5), width=0, relief="flat")
         style.configure("TMenubutton", padding=(8, 7), background=tint)
         style.map("TMenubutton", background=[("active", edge)])
         for kind in ("Action.TButton", "Danger.TButton"):
             style.configure(kind, background=tint, anchor="w", borderwidth=0,
-                            padding=(12, 5))
+                            padding=(10, 3))
         style.configure("Danger.TButton", foreground=theme["erro"])
         style.configure("Accent.TButton", background=accent, foreground=ink, font=font(True))
         for kind in ("TButton", "Accent.TButton", "Danger.TButton"):
@@ -1214,6 +1279,7 @@ def run_gui(args) -> int:
                       foreground=[("disabled", theme["suave"]),
                                   ("active", theme["erro"] if kind == "Danger.TButton" else accent)])
         style.configure("Horizontal.TProgressbar", background=accent, troughcolor=edge)
+        style.configure("Cache.Horizontal.TProgressbar", thickness=4, borderwidth=0)
         style.configure("Treeview", font=font(), rowheight=size * 2 + 14,
                         background=bg, foreground=fg, fieldbackground=bg)
         style.configure("Treeview.Heading", font=font(True), padding=8,
@@ -1453,6 +1519,9 @@ def run_gui(args) -> int:
     search_entry.bind("<Escape>", lambda _: search_var.set(""))
     search_entry.bind("<Return>", lambda _: focus_files())
     if platform.system() == "Darwin":
+        root.bind("<Command-1>", lambda _: modes["grid"].invoke())
+        root.bind("<Command-2>", lambda _: modes["list"].invoke())
+        root.bind("<Command-i>", lambda _: toggle_details())
         root.bind("<Command-f>", lambda _: search_entry.focus_set())
         root.bind("<Command-r>", lambda _: do_refresh())
         root.bind("<Command-Up>", lambda _: do_back())

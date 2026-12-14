@@ -7,6 +7,7 @@ from tkinter.font import Font
 from PIL import Image, ImageOps, ImageTk
 
 from .viewmodel import file_group
+from .mac_visuals import file_icon
 
 
 def auto_scroll(widget, axis="y", command=None):
@@ -32,6 +33,7 @@ class FileGrid(ttk.Frame):
         self.ids = []
         self.locations = False
         self.images = {}
+        self.icons = {}
         self.pending = None
         self.cols = 1
         self.step = self.height = 190
@@ -63,9 +65,9 @@ class FileGrid(ttk.Frame):
 
     def layout(self, *_):
         width = max(1, self.canvas.winfo_width())
-        self.cols = max(1, width // (184 + (self.size - 10) * 6))
+        self.cols = max(1, width // (158 + (self.size - 10) * 6))
         self.step = width / self.cols
-        self.height = 186 + (self.size - 10) * 5
+        self.height = 162 + (self.size - 10) * 5
         self.total = self.height * ((len(self.ids) + self.cols - 1) // self.cols)
         self.canvas.configure(scrollregion=(0, 0, width, self.total), yscrollincrement=24)
         self.redraw()
@@ -117,16 +119,24 @@ class FileGrid(ttk.Frame):
             try:
                 with Image.open(self.directory / path) as im:
                     if im.width * im.height < 32_000_000:
-                        im.thumbnail((142, 96))
+                        im.thumbnail((128, 82))
                         photo = ImageTk.PhotoImage(ImageOps.exif_transpose(im))
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 pass
             self.images[path] = photo
         return self.images[path]
 
-    def icon(self, x, y, entry):
+    def icon(self, x, y, entry, previous):
         c = self.canvas
-        if entry["is_dir"]:
+        folder = entry["is_dir"]
+        extension = "" if folder else Path(entry["name"]).suffix[1:].lower()[:24]
+        key = (folder, extension)
+        if key not in self.icons:
+            self.icons[key] = previous[key] if key in previous else file_icon(extension, 80, folder)
+        if folder and self.icons[key]:
+            c.create_image(x, y, image=self.icons[key])
+            return
+        if folder:
             c.create_polygon(x-38,y-29,x-10,y-29,x-2,y-22,x+38,y-22,
                              x+38,y+25,x-38,y+25,fill="#e7a32a")
             c.create_rectangle(x-36,y-18,x+36,y+21,fill="#fff6d5",outline="")
@@ -138,6 +148,9 @@ class FileGrid(ttk.Frame):
             if photo:
                 c.create_image(x,y,image=photo)
                 return
+        if self.icons[key]:
+            c.create_image(x, y, image=self.icons[key])
+            return
         ext = Path(entry["name"]).suffix[1:].upper()[:5] or "ARQ"
         color = {"images": "#098980", "media": "#7755b8", "docs": "#386bc1"}.get(group, "#56687e")
         if ext == "PDF":
@@ -170,24 +183,24 @@ class FileGrid(ttk.Frame):
         visible = self.ids[top*self.cols:end*self.cols]
         paths = {self.rows[i]["path"] for i in visible}
         self.images = {k:v for k,v in self.images.items() if k in paths}
+        previous, self.icons = self.icons, {}
         for i, iid in enumerate(visible, top*self.cols):
             item = self.rows[iid]
             x = (i % self.cols + .5) * self.step
             y = i // self.cols * self.height
             selected = iid in self.tree.selection() or self.tree.tag_has("drop", iid)
-            fill = ("#233c56" if self.dark else "#eaf4ff") if selected else (
-                "#212630" if self.dark else "#f8f9fb")
-            edge = self.accent if selected else ("#374150" if self.dark else "#e5e9ee")
-            l, r = x-self.step/2+8, x+self.step/2-8
-            t, b = y+8, y+self.height-8
-            c.create_polygon(l+10,t,r-10,t,r,t,r,t+10,r,b-10,r,b,r-10,b,
-                             l+10,b,l,b,l,b-10,l,t+10,l,t,smooth=True,
-                             fill=fill,outline=edge,width=2 if selected else 1)
-            self.icon(x,y+66,item)
-            c.create_text(x,y+128,text=self.fit(item["name"].rstrip("/")),
+            if selected:
+                l, r = x-self.step/2+8, x+self.step/2-8
+                t, b = y+8, y+self.height-8
+                c.create_polygon(l+10,t,r-10,t,r,t,r,t+10,r,b-10,r,b,r-10,b,
+                                 l+10,b,l,b,l,b-10,l,t+10,l,t,smooth=True,
+                                 fill="#253e59" if self.dark else "#e2efff",
+                                 outline=self.accent, width=1)
+            self.icon(x, y+56, item, previous)
+            c.create_text(x,y+108,text=self.fit(item["name"].rstrip("/")),
                           fill=self.fg,font=self.font)
-            sub = item["state_label"]
+            sub = item["state_label"].split(" ", 1)[-1]
             if self.locations:
                 sub = item["path"].rpartition("/")[0] or "Meus arquivos"
-            c.create_text(x,y+151+(self.size-10)*2,text=self.fit(sub),
+            c.create_text(x,y+130+(self.size-10)*2,text=self.fit(sub),
                           fill="#bdc9da" if self.dark else "#52647b",font=self.font)

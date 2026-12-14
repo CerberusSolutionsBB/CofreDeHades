@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.19.0 (perfil e plano do cliente)
+# Cofre de Hades — v0.20.0 (interface inspirada no macOS)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -204,6 +204,14 @@ anteriores à atualização e renomeações não são incluídas retroativamente
   metadados criptografados ou arquivos em dispositivos ainda offline. O
   Telegram não permite comprovar eliminação física nos backups internos.
   Evite edições concorrentes durante exclusões definitivas.
+
+### Navegação no Mac
+
+Ao abrir a janela principal, o Cofre usa a aparência clara ou escura do Mac.
+O menu **Visualização** permite mudar o tema e o tamanho da letra. Use **⌘1**
+para a grade, **⌘2** para a lista, **⌘I** para as informações e **⌘F**
+para buscar em todas as pastas. A grade usa os ícones do sistema por extensão,
+sem baixar o conteúdo dos arquivos para obter esses ícones.
 
 ### Meu perfil e plano
 
