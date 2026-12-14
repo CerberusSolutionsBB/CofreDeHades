@@ -65,6 +65,15 @@ TECHNOLOGIES = [
 
 # (versão, data, título, [mudanças])
 VERSIONS = [
+    ("0.22.0", "14/12/2026", "Sobre, Lixeira e Configurações dentro do aplicativo", [
+        "Sobre, Lixeira e Configurações abrem como páginas da janela principal, "
+        "sem janelas separadas, como rotas de um site.",
+        "Nova página Configurações em seções: Aparência (tema e letra), Lixeira, "
+        "Atualizações, Inicialização (Mac) e Sessão.",
+        "O item aberto fica destacado na barra lateral; Backspace ou qualquer item "
+        "da barra volta aos arquivos.",
+        "Atalhos de arquivos (Delete, copiar, colar…) ficam desativados nas páginas internas.",
+    ]),
     ("0.21.0", "13/12/2026", "Visual de aplicação web e página Sobre", [
         "Nova identidade visual inspirada em painéis web: barra superior com marca, "
         "busca central e botões arredondados.",

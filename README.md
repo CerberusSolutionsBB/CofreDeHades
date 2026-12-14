@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.21.0 (visual de aplicação web e página Sobre)
+# Cofre de Hades — v0.22.0 (Sobre e Configurações dentro do aplicativo)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -140,7 +140,14 @@ a busca no centro (Ctrl/⌘+F) e o perfil; barra lateral com as seções
 **Nova pasta** e **Enviar arquivos**; e rodapé com o estado da sincronização
 e links para **Sobre**, **Novidades** e **Atalhos**.
 
-A janela **Sobre** (barra lateral, botão **?** no topo, rodapé ou menu do
+Desde a v0.22, **Sobre**, **Lixeira** e **Configurações** abrem dentro da
+janela principal, como páginas de um site, sem janelas separadas. O item
+aberto fica destacado na barra lateral; Backspace ou qualquer item da barra
+volta aos arquivos. **Configurações** reúne em seções a aparência (tema e
+tamanho da letra), as regras da lixeira, as atualizações, o início com o Mac
+e a sessão (encerrar ou sair do Telegram).
+
+A página **Sobre** (barra lateral, botão **?** no topo, rodapé ou menu do
 aplicativo no Mac) reúne: o que é o Cofre de Hades, autoria e créditos, o
 histórico completo de versões, privacidade e segurança, informações do
 sistema para relatar problemas (com botão para copiar) e os atalhos. O

@@ -1,5 +1,5 @@
-"""Janela "Sobre": descrição, autoria, novidades, privacidade, tecnologias,
-informações do sistema e atalhos — no formato de uma página web com abas."""
+"""Página "Sobre", dentro da janela principal: descrição, autoria, novidades,
+privacidade, tecnologias, informações do sistema e atalhos, em abas."""
 from __future__ import annotations
 
 import platform
@@ -37,26 +37,38 @@ def system_info(engine=None) -> list[tuple[str, str]]:
     return rows
 
 
-class AboutWindow:
-    def __init__(self, root, palette, font, engine=None, update_check=None):
-        self.root, self.palette, self.font = root, palette, font
+class AboutPage:
+    def __init__(self, host, palette, font, engine=None, update_check=None,
+                 show=None, back=None):
+        self.host, self.palette, self.font = host, palette, font
         self.engine, self.update_check = engine, update_check
+        self.show, self.back = show, back
         self.window = None
         self.pages = {}
 
-    def open(self, tab="geral"):
-        if self.window is not None and self.window.winfo_exists():
-            self.select(tab)
-            self.window.deiconify()
-            self.window.lift()
+    def visible(self):
+        return self.window is not None and self.window.winfo_ismapped()
+
+    def recolor(self):
+        """Recria a página com as cores do tema atual, mantendo a aba aberta."""
+        if self.window is None or not self.window.winfo_exists():
             return
+        was_visible = self.visible()
+        tab = TABS[self.book.index("current")][0]
+        self.window.destroy()
+        self.window = None
+        if was_visible:
+            self.open(tab)
+
+    def open(self, tab="geral"):
+        if self.window is None or not self.window.winfo_exists():
+            self.build()
+        self.select(tab)
+        self.show(self.window, "about")
+
+    def build(self):
         p, font = self.palette(), self.font
-        w = self.window = tk.Toplevel(self.root, background=p["page"])
-        w.title(f"Sobre · {cl.APP_NAME}")
-        w.transient(self.root)
-        w.geometry("860x620")
-        w.minsize(700, 480)
-        w.bind("<Escape>", lambda _: w.destroy())
+        w = self.window = ttk.Frame(self.host, style="Page.TFrame")
 
         hero = ttk.Frame(w, style="Hero.TFrame", padding=(28, 22))
         hero.pack(fill="x")
@@ -95,11 +107,11 @@ class AboutWindow:
             body.configure(state="disabled")
 
         footer = ttk.Frame(w, style="Page.TFrame", padding=(24, 10))
-        footer.pack(fill="x", side="bottom")
+        footer.pack(fill="x", side="bottom", before=self.book)
         ttk.Label(footer, text=f"{cl.APP_NAME} é um projeto de uso pessoal de {cl.AUTHOR}.",
                   style="Muted.TLabel").pack(side="left")
-        ttk.Button(footer, text="Fechar", command=w.destroy).pack(side="right")
-        self.select(tab)
+        if self.back:
+            ttk.Button(footer, text="Voltar aos arquivos", command=self.back).pack(side="right")
 
     def select(self, tab):
         keys = [key for key, _ in TABS]
@@ -239,3 +251,7 @@ class AboutWindow:
         for keys, _action, description in SHORTCUTS:
             body.insert("end", f" {keys} ".ljust(width), "code")
             body.insert("end", "   " + description + "\n")
+
+
+# Nome antigo, mantido para quem importava a janela.
+AboutWindow = AboutPage

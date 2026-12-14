@@ -44,42 +44,51 @@ def report_text(report):
 
 
 class TrashWindow:
+    """Páginas internas "Lixeira" e "Configurações" da janela principal.
+
+    Nada abre em janela separada: as páginas são montadas uma vez dentro de
+    `host` e exibidas por `show(frame)`, que esconde a lista de arquivos.
+    """
+
     def __init__(self, root, engine, submit, busy,
-                 update_check_cmd=None, update_auto_var=None, toggle_update_auto=None):
+                 update_check_cmd=None, update_auto_var=None, toggle_update_auto=None,
+                 host=None, show=None, extras=None):
         self.root, self.engine, self.submit, self.busy = root, engine, submit, busy
         self.update_check_cmd = update_check_cmd
         self.update_auto_var = update_auto_var
         self.toggle_update_auto = toggle_update_auto
-        self.window = None
+        self.host, self.show, self.extras = host, show, extras or {}
+        self.window = None  # página da lixeira (mantém o nome por compatibilidade)
+        self.settings_page = None
 
     def open(self, settings=False):
-        if self.window is not None and self.window.winfo_exists():
-            self.book.select(2 if settings else 0)
-            self.window.deiconify()
-            self.window.lift()
-            return
-        w = self.window = tk.Toplevel(self.root)
-        w.title("Lixeira · Cofre de Hades")
-        w.transient(self.root)
-        w.geometry("940x600")
-        w.minsize(780, 480)
-        w.configure(background=ttk.Style(w).lookup(".", "background"))
-        w.bind("<Escape>", lambda _: w.destroy())
-        top = ttk.Frame(w, padding=(26, 20, 26, 6))
+        if self.window is None or not self.window.winfo_exists():
+            self.build()
+        self.load_policy()
+        self.refresh()
+        self.show(self.settings_page if settings else self.window,
+                  "settings" if settings else "trash")
+
+    @staticmethod
+    def heading(parent, title, subtitle):
+        top = ttk.Frame(parent, padding=(28, 22, 28, 8))
         top.pack(fill="x")
-        ttk.Label(top, text="Lixeira e configurações", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(top, text="Itens apagados ficam aqui até o prazo de retenção. "
-                  "Restaure, exclua de vez ou ajuste as regras.",
-                  style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
-        self.book = ttk.Notebook(w)
-        self.book.pack(fill="both", expand=True, padx=20, pady=(8, 16))
-        pages = []
-        for title in ("Lixeira", "Histórico de exclusões", "Configurações"):
-            frame = ttk.Frame(self.book, padding=(8, 16))
-            self.book.add(frame, text=title)
-            pages.append(frame)
-        trash, history, config = pages
-        self.summary = ttk.Label(trash)
+        ttk.Label(top, text=title, style="Title.TLabel").pack(anchor="w")
+        ttk.Label(top, text=subtitle, style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
+        return top
+
+    def build(self):
+        # ---------- página Lixeira ----------
+        page = self.window = ttk.Frame(self.host)
+        self.heading(page, "Lixeira", "Itens apagados ficam aqui até o prazo de retenção. "
+                     "Restaure ou exclua de vez.")
+        self.book = ttk.Notebook(page)
+        self.book.pack(fill="both", expand=True, padx=24, pady=(8, 18))
+        trash = ttk.Frame(self.book, padding=(8, 16))
+        history = ttk.Frame(self.book, padding=(8, 16))
+        self.book.add(trash, text="Itens na lixeira")
+        self.book.add(history, text="Histórico de exclusões")
+        self.summary = ttk.Label(trash, style="Muted.TLabel")
         self.summary.pack(anchor="w", pady=(0, 12))
         actions = ttk.Frame(trash)
         actions.pack(side="bottom", fill="x", pady=(12, 0))
@@ -95,49 +104,118 @@ class TrashWindow:
                 side="right", padx=(8, 0))
         self.items = self.table(trash, ("Caminho original", "Tamanho", "Movido em", "Exclusão definitiva"))
         self.items.bind("<Double-Button-1>", lambda e: self.restore() if self.items.identify_row(e.y) else None)
-        note = ttk.Label(history, text="Selecione um registro para consultar a verificação da exclusão.")
+        note = ttk.Label(history, text="Selecione um registro para consultar a verificação da exclusão.",
+                         style="Muted.TLabel")
         note.pack(anchor="w", pady=(0, 8))
-        ttk.Button(history, text="Ver relatório", command=self.show_report).pack(side="bottom", pady=8)
+        ttk.Button(history, text="Ver relatório", command=self.show_report).pack(
+            side="bottom", anchor="w", pady=(12, 0))
         self.history = self.table(history, ("Caminho original", "Tamanho", "Excluído em", "Mensagens verificadas"))
         self.history.bind("<Double-Button-1>", lambda _: self.show_report())
+
+        # ---------- página Configurações ----------
+        outer = self.settings_page = ttk.Frame(self.host)
+        self.heading(outer, "Configurações", "Preferências deste computador e regras "
+                     "do cofre compartilhadas entre os dispositivos.")
+        ttk.Frame(outer, style="Line.TFrame", height=1).pack(fill="x", padx=28, pady=(10, 0))
+        self.canvas = canvas = tk.Canvas(outer, highlightthickness=0, borderwidth=0)
+        auto_scroll(canvas)
+        canvas.pack(fill="both", expand=True)
+        body = ttk.Frame(canvas, padding=(28, 4, 28, 24))
+        window = canvas.create_window(0, 0, window=body, anchor="nw")
+        body.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
+
+        def wheel(event):
+            if canvas.winfo_ismapped():
+                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+        outer.bind("<Enter>", lambda _: outer.bind_all("<MouseWheel>", wheel))
+        outer.bind("<Leave>", lambda _: outer.unbind_all("<MouseWheel>"))
+        self.recolor()
+
+        def section(title, description):
+            row = ttk.Frame(body, padding=(0, 20))
+            row.pack(fill="x")
+            row.columnconfigure(1, weight=1)
+            left = ttk.Frame(row, width=280)
+            left.grid(row=0, column=0, sticky="nw", padx=(0, 32))
+            ttk.Label(left, text=title, style="Section.TLabel").pack(anchor="w")
+            ttk.Label(left, text=description, style="Muted.TLabel", wraplength=260,
+                      justify="left").pack(anchor="w", pady=(4, 0))
+            right = ttk.Frame(row)
+            right.grid(row=0, column=1, sticky="nwe")
+            ttk.Frame(body, style="Line.TFrame", height=1).pack(fill="x")
+            return right
+
+        extras = self.extras
+        if "theme_var" in extras:
+            look = section("Aparência", "Tema e tamanho da letra desta janela. "
+                           "Os dois têm alto contraste.")
+            ttk.Label(look, text="Tema", font=extras["font"](True)).pack(anchor="w")
+            themes = ttk.Frame(look)
+            themes.pack(anchor="w", pady=(6, 14))
+            for value, label in (("claro", "Claro"), ("escuro", "Escuro")):
+                ttk.Radiobutton(themes, text=label, value=value, variable=extras["theme_var"],
+                                style="View.TRadiobutton", command=extras["set_theme"]).pack(
+                    side="left", padx=(0, 6))
+            ttk.Label(look, text="Tamanho da letra", font=extras["font"](True)).pack(anchor="w")
+            sizes = ttk.Frame(look)
+            sizes.pack(anchor="w", pady=(6, 0))
+            ttk.Button(sizes, text="A−", command=lambda: extras["change_font"](-1)).pack(side="left")
+            ttk.Label(sizes, textvariable=extras["font_label"], width=8,
+                      anchor="center").pack(side="left", padx=6)
+            ttk.Button(sizes, text="A+", command=lambda: extras["change_font"](1)).pack(side="left")
+
         self.days = tk.StringVar()
         self.auto = tk.BooleanVar()
         self.warn = tk.BooleanVar()
         self.confirm = tk.BooleanVar()
-        ttk.Label(config, text="Retenção da lixeira", style="Section.TLabel").pack(anchor="w")
-        ttk.Label(config, text="Vale para todos os dispositivos conectados ao cofre.",
-                  style="Subtitle.TLabel").pack(anchor="w", pady=(0, 8))
+        config = section("Lixeira", "Por quanto tempo os itens apagados ficam guardados. "
+                         "Vale para todos os dispositivos do cofre.")
         ttk.Checkbutton(config, text="Excluir automaticamente após o prazo",
-                        variable=self.auto, command=self.toggle).pack(anchor="w", pady=6)
+                        variable=self.auto, command=self.toggle).pack(anchor="w", pady=(0, 6))
         line = ttk.Frame(config)
         line.pack(anchor="w", pady=8)
         ttk.Label(line, text="Manter por").pack(side="left")
         self.field = ttk.Combobox(line, values=(7, 15, 30, 60, 90), textvariable=self.days, width=8)
         self.field.pack(side="left", padx=8)
-        ttk.Label(line, text="dias · escolha ou digite um prazo").pack(side="left")
+        ttk.Label(line, text="dias", style="Muted.TLabel").pack(side="left")
         ttk.Checkbutton(config, text="Avisar nas últimas 24 horas antes da exclusão automática",
                         variable=self.warn).pack(anchor="w", pady=6)
         ttk.Checkbutton(config, text="Pedir confirmação ao esvaziar a lixeira",
                         variable=self.confirm).pack(anchor="w", pady=6)
-        ttk.Label(config, text="Desative a exclusão automática para guardar por tempo indeterminado.\n"
-                  "O prazo conta desde a data de entrada na lixeira.").pack(anchor="w", pady=10)
-        ttk.Button(config, text="Salvar configurações", style="Accent.TButton",
-                   command=self.save).pack(anchor="w", pady=8)
+        ttk.Label(config, text="Desative a exclusão automática para guardar por tempo "
+                  "indeterminado. O prazo conta desde a entrada na lixeira.",
+                  style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(6, 12))
+        ttk.Button(config, text="Salvar regras da lixeira", style="Accent.TButton",
+                   command=self.save).pack(anchor="w")
+
         if self.update_check_cmd is not None:
-            ttk.Separator(config).pack(fill="x", pady=12)
-            ttk.Label(config, text="Atualizações do aplicativo", style="Section.TLabel").pack(
-                anchor="w", pady=(8, 0))
-            ttk.Label(config, text="O Cofre consulta o GitHub e só avisa; instalar é sempre manual.",
-                      style="Subtitle.TLabel").pack(anchor="w", pady=(0, 8))
+            updates = section("Atualizações", "O Cofre consulta o GitHub e só avisa; "
+                              "baixar e instalar é sempre manual.")
             if self.update_auto_var is not None:
-                ttk.Checkbutton(config, text="Verificar atualização ao abrir",
+                ttk.Checkbutton(updates, text="Verificar atualização ao abrir (1 vez por dia)",
                                 variable=self.update_auto_var,
-                                command=self.toggle_update_auto).pack(anchor="w", pady=6)
-            ttk.Button(config, text="Verificar atualizações agora",
-                       command=self.update_check_cmd).pack(anchor="w", pady=8)
-        self.load_policy()
-        self.refresh()
-        self.book.select(2 if settings else 0)
+                                command=self.toggle_update_auto).pack(anchor="w", pady=(0, 10))
+            ttk.Button(updates, text="Verificar atualizações agora",
+                       command=self.update_check_cmd).pack(anchor="w")
+
+        if "login_var" in extras:
+            start = section("Inicialização", "Abrir o Cofre em segundo plano quando você "
+                            "entrar no Mac, mantendo a sincronização.")
+            ttk.Checkbutton(start, text="Iniciar ao entrar no Mac", variable=extras["login_var"],
+                            command=extras["toggle_login"]).pack(anchor="w")
+
+        if "logout" in extras:
+            session = section("Sessão", "Encerre o aplicativo ou desconecte este computador "
+                              "do Telegram. Os arquivos do cofre são mantidos.")
+            ttk.Button(session, text="Encerrar o Cofre", command=extras["quit"]).pack(
+                anchor="w", pady=(0, 8))
+            ttk.Button(session, text="Sair do Telegram e encerrar…", style="Danger.TButton",
+                       command=extras["logout"]).pack(anchor="w")
+
+    def recolor(self):
+        if getattr(self, "canvas", None) is not None and self.canvas.winfo_exists():
+            self.canvas.configure(background=ttk.Style(self.canvas).lookup(".", "background"))
 
     def table(self, parent, labels):
         tree = ttk.Treeview(parent, columns=labels, show="headings", selectmode="browse")
@@ -228,7 +306,7 @@ class TrashWindow:
             return
         dialog = tk.Toplevel(self.window)
         dialog.title("Restaurar em")
-        dialog.transient(self.window)
+        dialog.transient(self.window.winfo_toplevel())
         choices = sorted(self.engine.directories())
         field = ttk.Combobox(dialog, state="readonly", width=48,
                              values=["/" + path for path in choices])

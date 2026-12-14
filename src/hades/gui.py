@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.21.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.22.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -276,11 +276,18 @@ def run_gui(args) -> int:
     panel.pack(side="left", fill="y")
     content = ttk.Frame(body)
     content.pack(side="left", fill="both", expand=True)
+    # Lista de arquivos e páginas internas (Lixeira, Configurações, Sobre)
+    # dividem a mesma área, como rotas de um site.
+    files_view = ttk.Frame(content)
+    files_view.pack(fill="both", expand=True)
+    page_host = ttk.Frame(content)
+    current_page = [None]
     section = tk.StringVar(value="home")
     sections = {"home": "Meus arquivos", "pinned": "Fixados", "cached": "Neste computador",
                 "docs": "Documentos", "images": "Imagens", "media": "Áudio e vídeo"}
     nav = {}
     def navigate(key):
+        show_files(refresh_now=False)
         section.set(key)
         tree.selection_remove(*tree.selection())
         folder[0] = ""
@@ -384,7 +391,7 @@ def run_gui(args) -> int:
     search_hint()
 
     # ---------- cabeçalho da página: título e ações ----------
-    header = ttk.Frame(content, padding=(24, 18, 20, 14))
+    header = ttk.Frame(files_view, padding=(24, 18, 20, 14))
     header.pack(fill="x")
     back_button = add_button(header, "voltar", "Voltar", lambda: do_back(), "Icon.TButton")
     back_button.pack(side="left", padx=(0, 10))
@@ -410,7 +417,7 @@ def run_gui(args) -> int:
     # Aviso de atualização: escondido até haver versão nova. Ícone +
     # texto (nunca só cor), botões com rótulo claro e alcançáveis por
     # teclado; "Agora não" dispensa aquela versão.
-    update_banner = ttk.Frame(content, style="Update.TFrame", padding=(14, 4))
+    update_banner = ttk.Frame(files_view, style="Update.TFrame", padding=(14, 4))
     warning = ttk.Label(update_banner, text="⚠", style="Warning.TLabel")
     warning.pack(side="left", padx=(0, 10))
     update_var = tk.StringVar()
@@ -471,8 +478,44 @@ def run_gui(args) -> int:
 
     status_label.bind("<Configure>", fit_status)
     status_var.trace_add("write", fit_status)
-    main = ttk.Frame(content)
+    main = ttk.Frame(files_view)
     main.pack(fill="both", expand=True, padx=(24, 20), pady=(0, 16))
+
+    def show_page(frame, name):
+        """Mostra uma página interna no lugar da lista de arquivos."""
+        for child in page_host.winfo_children():
+            if child is not frame:
+                child.pack_forget()
+        files_view.pack_forget()
+        frame.pack(fill="both", expand=True)
+        page_host.pack(fill="both", expand=True)
+        current_page[0] = name
+        paint_pages()
+        set_status({"trash": "Lixeira", "settings": "Configurações",
+                    "about": "Sobre o Cofre de Hades"}[name]
+                   + " · Backspace ou um item da barra lateral volta aos arquivos.")
+
+    def show_files(refresh_now=True):
+        if current_page[0] is None:
+            return
+        page_host.pack_forget()
+        files_view.pack(fill="both", expand=True)
+        current_page[0] = None
+        paint_pages()
+        if refresh_now:
+            refresh()
+        focus_files()
+
+    def paint_pages():
+        for name, button in (("trash", trash_button), ("settings", settings_button),
+                             ("about", about_button)):
+            button.configure(style="Active.TButton" if current_page[0] == name
+                             else "Nav.TButton")
+        query = search_var.get().strip()
+        for k, button in nav.items():
+            button.configure(style="Active.TButton" if section.get() == k and not query
+                             and current_page[0] is None else "Nav.TButton")
+        paint_nav()
     tree_frame = ttk.Frame(main)
     tree_frame.pack(fill="both", expand=True)
     inspector = ttk.Frame(tree_frame, style="Card.TFrame", padding=(18, 16))
@@ -775,6 +818,8 @@ def run_gui(args) -> int:
             "Entry", "Text", "TEntry", "TCombobox")
 
     def select_all(event=None):
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         if text_widget_focused(event):
             return
         tree.selection_set(*tree.get_children())
@@ -805,6 +850,8 @@ def run_gui(args) -> int:
             i += 1
 
     def do_copy(event=None):
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         if text_widget_focused(event):
             return
         paths = selected_paths()
@@ -816,6 +863,8 @@ def run_gui(args) -> int:
         set_status(f"{len(paths)} item(ns) copiado(s). Cole com Ctrl+V.")
 
     def do_cut(event=None):
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         if text_widget_focused(event):
             return
         paths = selected_paths()
@@ -846,6 +895,8 @@ def run_gui(args) -> int:
         return moved, copied
 
     def do_paste(event=None, destination=None):
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         if text_widget_focused(event):
             return
         if busy[0]:
@@ -892,9 +943,9 @@ def run_gui(args) -> int:
         key = section.get()
         locations = bool(query or key != "home")
         entries = engine.list_entries(recursive=True) if locations else engine.list_entries(folder[0])
-        for k, button in nav.items():
-            button.configure(style="Active.TButton" if key == k and not query else "Nav.TButton")
-        paint_nav()
+        if query and current_page[0] is not None:
+            show_files(refresh_now=False)
+        paint_pages()
         if not query and key != "home":
             entries = [e for e in entries if not e["is_dir"] and (
                 e["state"] == key or (key == "cached" and e["state"] != "cloud")
@@ -954,13 +1005,23 @@ def run_gui(args) -> int:
         set_busy(True, working)
         worker.submit(coro, done, tag)
 
+    theme_var = tk.StringVar(value=theme_name[0])
+    font_label = tk.StringVar(value=f"{vm.font_size(font_index[0])} pt")
+    extras = {"theme_var": theme_var, "set_theme": lambda: set_theme(theme_var.get()),
+              "change_font": lambda delta: change_font(delta), "font_label": font_label,
+              "font": font, "quit": lambda: request_exit(),
+              "logout": lambda: request_logout()}
+    if mac:
+        extras.update(login_var=login, toggle_login=lambda: toggle_login())
     recycle = TrashWindow(root, engine, run_operation, busy,
                           update_check_cmd=lambda: start_update_check(manual=True),
                           update_auto_var=update_auto_var,
-                          toggle_update_auto=toggle_update_auto)
-    from .about_ui import AboutWindow
-    about = AboutWindow(root, palette, font, engine,
-                        update_check=lambda: start_update_check(manual=True))
+                          toggle_update_auto=toggle_update_auto,
+                          host=page_host, show=show_page, extras=extras)
+    from .about_ui import AboutPage
+    about = AboutPage(page_host, palette, font, engine,
+                      update_check=lambda: start_update_check(manual=True),
+                      show=show_page, back=show_files)
 
     def poll_done() -> None:
         try:
@@ -1019,7 +1080,6 @@ def run_gui(args) -> int:
                         messagebox.showinfo("Resultado da exclusão", summary, parent=root)
                     if tag == "retention" and recycle.window and recycle.window.winfo_exists():
                         recycle.load_policy()
-                        recycle.book.select(0)
                     if tag == "adicionar":
                         saved, errors = result
                         messages[tag] = f"Itens guardados: {saved}. Pendências: {len(errors)}."
@@ -1070,6 +1130,8 @@ def run_gui(args) -> int:
                       f"Baixando e abrindo “{entry['name']}”…")
 
     def do_download() -> None:
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         entry = selected()
         if entry is None or entry["is_dir"]:
             if entry is not None:
@@ -1080,6 +1142,8 @@ def run_gui(args) -> int:
                       f"Baixando “{entry['name']}”…")
 
     def do_pin() -> None:
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         entry = selected()
         if entry is None:
             return
@@ -1097,6 +1161,8 @@ def run_gui(args) -> int:
                           f"Baixando e fixando “{entry['name']}”…")
 
     def do_release() -> None:
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         entry = selected()
         if entry is None:
             return
@@ -1155,6 +1221,8 @@ def run_gui(args) -> int:
         field.icursor(len(name) - len(suffix))
 
     def do_delete(event=None) -> None:
+        if current_page[0] is not None:
+            return  # atalhos de arquivos não valem nas páginas internas
         if busy[0]:
             return
         paths = selected_paths()
@@ -1181,7 +1249,9 @@ def run_gui(args) -> int:
         run_operation("atualizar", synchronize(worker), "Atualizando…")
 
     def do_back() -> None:
-        if search_var.get().strip():
+        if current_page[0] is not None:
+            show_files()
+        elif search_var.get().strip():
             search_var.set("")
             focus_files()
         elif section.get() != "home":
@@ -1221,13 +1291,18 @@ def run_gui(args) -> int:
 
     def change_font(delta: int) -> None:
         font_index[0] = vm.next_font_index(font_index[0], delta)
+        font_label.set(f"{vm.font_size(font_index[0])} pt")
         apply_appearance()
         set_status(f"Tamanho da letra: {vm.font_size(font_index[0])}.")
 
-    def toggle_theme() -> None:
-        theme_name[0] = "escuro" if theme_name[0] == "claro" else "claro"
+    def set_theme(name: str) -> None:
+        theme_name[0] = name
+        theme_var.set(name)
         apply_appearance()
         set_status(f"Tema {theme_name[0]} de alto contraste ativado.")
+
+    def toggle_theme() -> None:
+        set_theme("escuro" if theme_name[0] == "claro" else "claro")
 
     view = tk.Menu(settings, tearoff=False)
     settings.configure(menu=view)
@@ -1262,7 +1337,7 @@ def run_gui(args) -> int:
 
     def paint_nav() -> None:
         p = palette()
-        active = "" if search_var.get().strip() else section.get()
+        active = "" if search_var.get().strip() or current_page[0] else section.get()
         for key, name in zip(sections, ("folder", "pin", "laptopcomputer",
                                         "doc.text", "photo", "play.rectangle")):
             set_symbol(nav[key], name, p["accent"] if key == active else p["muted"],
@@ -1480,6 +1555,8 @@ def run_gui(args) -> int:
         tree.column("estado", width=max(158, size * 14))
         tree.column("tamanho", width=size * 9)
         root.minsize(940 + (size-10)*38, 640 + (size-10)*21)
+        recycle.recolor()
+        about.recolor()
 
     # Durante o arraste, mantenha a seleção no item de origem.
     drag = {}
@@ -1735,7 +1812,7 @@ def run_gui(args) -> int:
     root.bind("<Control-p>", lambda _e: do_pin())
     root.bind("<Control-e>", lambda _e: do_release())
     def backspace(event):
-        if event.widget == search_entry:
+        if event.widget == search_entry or text_widget_focused(event):
             return
         if not busy[0]:
             do_back()
