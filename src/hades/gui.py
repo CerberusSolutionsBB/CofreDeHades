@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.18.1).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.19.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -244,6 +244,7 @@ def run_gui(args) -> int:
     busy = [False]
 
     # ---------- estrutura da janela (ordem lógica de tabulação) ----------
+    from .profile_ui import profile_button
     from .filegrid import FileGrid, auto_scroll
     from .icons import toolbar_icon
     from .trash_ui import TrashWindow, report_text
@@ -314,6 +315,8 @@ def run_gui(args) -> int:
     ttk.Button(header, text="☰", command=toggle_sidebar).pack(side="left", padx=(0, 8))
     ttk.Label(header, textvariable=breadcrumb_var, style="Title.TLabel",
               anchor="w").pack(side="left", padx=12, fill="x", expand=True)
+    avatar_button = profile_button(header, engine, font)
+    avatar_button.pack(side="right", padx=(12, 0))
     upload_button = add_button(header, "adicionar", "Adicionar arquivos",
                                lambda: do_add_file(), "Upload.Icon.TButton")
     upload_button.pack(side="right")
@@ -480,6 +483,7 @@ def run_gui(args) -> int:
             return "Subir uma pasta (Backspace)"
         return "Voltar · Você já está na pasta principal"
 
+    tooltip(avatar_button, lambda: avatar_button.cget("text"))
     tooltip(folder_button, lambda: "Criar uma nova pasta")
     tooltip(upload_button, lambda: "Adicionar um ou mais arquivos ao cofre")
     tooltip(back_button, back_hint)

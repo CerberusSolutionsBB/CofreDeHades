@@ -93,6 +93,8 @@ class Engine(TrashMixin):
         log: Callable[[str], None] = lambda msg: None,
         save_state: Callable[[dict], None] | None = None,
     ) -> None:
+        self.account_id: int | None = None
+        self.account_name = "Meu perfil"
         self.gateway = gateway
         self.sync_dir = sync_dir
         self.state = state

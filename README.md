@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.18.1 (cursor de mão nos links e controles clicáveis)
+# Cofre de Hades — v0.19.0 (perfil e plano do cliente)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -204,6 +204,13 @@ anteriores à atualização e renomeações não são incluídas retroativamente
   metadados criptografados ou arquivos em dispositivos ainda offline. O
   Telegram não permite comprovar eliminação física nos backups internos.
   Evite edições concorrentes durante exclusões definitivas.
+
+### Meu perfil e plano
+
+Clique no avatar no canto superior direito para consultar o plano **Gratuito**
+do Cofre de Hades, disponível para todos. Edite o nome de exibição, escolha ou
+remova uma foto e clique em **Salvar alterações**. O perfil fica criptografado
+neste computador, separado por conta. A conta do Telegram permanece intacta.
 
 ### Segundo plano e encerramento
 

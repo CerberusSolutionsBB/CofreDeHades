@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.18.1).
+"""Interface de linha de comando do Cofre de Hades (v0.19.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -457,6 +457,8 @@ async def open_engine(args: argparse.Namespace, quiet: bool = False,
             log=say,
             save_state=lambda s: store.save_index(s, master_key),
         )
+        engine.account_name = name
+        engine.account_id = me.id
         if not vault_is_new and not state.get("files"):
             await engine.rebuild_from_remote()
 
