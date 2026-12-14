@@ -25,7 +25,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            git ca-certificates libpython3.10 python3-venv python3-tk binutils xvfb xauth xdotool fonts-dejavu-core desktop-file-utils libglib2.0-bin
+            git ca-certificates libpython3.10 python3-venv python3-tk binutils xvfb xauth xdotool fonts-dejavu-core desktop-file-utils libglib2.0-bin appstream curl
           getconf GNU_LIBC_VERSION
           python3 -m venv /opt/hades-build
           echo "/opt/hades-build/bin" >> "$GITHUB_PATH"
@@ -43,9 +43,14 @@ jobs:
       - name: Gerar, instalar e testar pacote Ubuntu
         run: |
           bash packaging/build-deb.sh
+          # Exercita a migração do primeiro pacote Ubuntu em um contêiner descartável.
+          curl -fsSL --retry 3 https://github.com/CerberusSolutionsBB/CofreDeHades/releases/download/v0.25.0/cofre-de-hades-v0.25.0-ubuntu-amd64.deb -o /tmp/previous.deb
+          echo "79fc2a0c68783066df53132ae841beb24fb216182ca6566668c87ce73426218c  /tmp/previous.deb" | sha256sum -c -
+          apt-get install -y --no-install-recommends /tmp/previous.deb
           apt-get install -y --no-install-recommends ./cofre-de-hades-*-ubuntu-amd64.deb
           xvfb-run -a bash packaging/test-linux.sh --deb
-          apt-get remove -y cofre-de-hades
+          dpkg --remove cofre-de-hades
+          test ! -e /usr/share/metainfo/br.cerberus.CofreDeHades.metainfo.xml
           test ! -e /usr/bin/cofre-de-hades
           test ! -e /usr/share/applications/br.cerberus.CofreDeHades.desktop
       - name: Empacotar

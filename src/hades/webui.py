@@ -153,7 +153,7 @@ def apply_tabs(style, p, font):
               bordercolor=[("selected", p["accent"])])
 
 
-def logo(size, p):
+def logo_image(size, p):
     """Marca: quadrado arredondado em degradê com um H branco."""
     scale = 4
     big = size * scale
@@ -175,4 +175,8 @@ def logo(size, p):
     draw.rectangle((left, big * 0.27, left + w, big * 0.73), fill="white")
     draw.rectangle((right - w, big * 0.27, right, big * 0.73), fill="white")
     draw.rectangle((left, big * 0.46, right, big * 0.46 + w), fill="white")
-    return ImageTk.PhotoImage(image.resize((size, size), Image.Resampling.LANCZOS))
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def logo(size, p):
+    return ImageTk.PhotoImage(logo_image(size, p))

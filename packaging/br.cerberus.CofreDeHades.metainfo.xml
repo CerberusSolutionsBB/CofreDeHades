@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>br.cerberus.CofreDeHades</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>Cofre de Hades</name>
+  <summary>Organize e sincronize arquivos criptografados pelo Telegram</summary>
+  <description>
+    <p>Guarde arquivos em um grupo privado do Telegram com criptografia local.
+    Navegue pelas pastas, pesquise documentos e escolha quais arquivos manter neste computador.</p>
+    <p>O primeiro acesso requer uma conta dedicada do Telegram e conexão com a internet.</p>
+  </description>
+  <launchable type="desktop-id">br.cerberus.CofreDeHades.desktop</launchable>
+  <provides><binary>cofre-de-hades</binary><binary>hades</binary></provides>
+  <url type="homepage">https://cerberussolutionsbb.github.io/CofreDeHades/</url>
+  <url type="bugtracker">https://github.com/CerberusSolutionsBB/CofreDeHades/issues</url>
+  <developer_name>Cerberus Solutions</developer_name>
+</component>

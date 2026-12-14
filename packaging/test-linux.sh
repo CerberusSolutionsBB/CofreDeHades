@@ -8,6 +8,12 @@ if [[ ${1:-} == --deb ]]; then
   desktop-file-validate "$desktop"
   [[ "$(/usr/bin/hades --version)" == "hades ${GITHUB_REF_NAME#v}" ]]
   grep -Fx 'Exec=/usr/bin/cofre-de-hades gui' "$desktop"
+  test -s /usr/share/icons/hicolor/128x128/apps/br.cerberus.CofreDeHades.png
+  appstreamcli validate --no-net /usr/share/metainfo/br.cerberus.CofreDeHades.metainfo.xml
+  cp dist/cofre-de-hades packaging/instalar-linux.sh "$HOME/"
+  bash "$HOME/instalar-linux.sh"
+  legacy="$HOME/.local/share/applications/cofre-de-hades.desktop"
+  test -f "$legacy"
   gio launch "$desktop"
 else
   cp dist/cofre-de-hades packaging/instalar-linux.sh "$HOME/"
@@ -28,6 +34,10 @@ for _ in {1..100}; do
     sleep 2
     if [[ -n ${pid:-} ]]; then kill -0 "$pid"; fi
     access_window
+    if [[ ${1:-} == --deb ]]; then
+      test ! -e "$legacy"
+      test -s "$legacy.bak"
+    fi
     exit 0
   fi
   sleep .3

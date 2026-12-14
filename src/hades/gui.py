@@ -1,4 +1,4 @@
-"""Interface gráfica do Cofre de Hades (Tkinter, v0.25.0).
+"""Interface gráfica do Cofre de Hades (Tkinter, v0.26.0).
 
 Foco em UI/UX e acessibilidade:
 - linguagem simples em português, sem jargão na tela;
@@ -144,7 +144,17 @@ def run_gui(args) -> int:
 
     from tkinter.font import nametofont
 
-    root = tk.Tk()
+    from . import ubuntu
+    deb = ubuntu.installed()
+    root = tk.Tk(className="CofreDeHades") if deb else tk.Tk()
+    if deb:
+        try:
+            ubuntu.migrate_launcher()
+        except OSError as exc:
+            log(f"Não foi possível arquivar o atalho anterior: {exc}")
+        from .webui import logo, PALETTES
+        root.app_icon = logo(128, PALETTES["claro"])
+        root.iconphoto(True, root.app_icon)
 
     def button_cursor(event):
         widget = event.widget
@@ -425,7 +435,8 @@ def run_gui(args) -> int:
     update_var = tk.StringVar()
     ttk.Button(update_banner, text="Agora não", style="Later.TButton",
                command=lambda: dismiss_update()).pack(side="right", padx=(5, 0))
-    ttk.Button(update_banner, text="Ver novidades", style="Release.TButton",
+    update_action = "Baixar .deb" if deb else "Ver novidades"
+    ttk.Button(update_banner, text=update_action, style="Release.TButton",
                command=lambda: open_update_page()).pack(side="right", pady=9)
     update_text = ttk.Label(update_banner, textvariable=update_var, justify="left",
                             style="Update.TLabel", anchor="w", width=1)
@@ -739,10 +750,15 @@ def run_gui(args) -> int:
         if not update_banner.winfo_manager():
             update_banner.pack(fill="x", after=header, padx=16, pady=(0, 10))
         set_status(f"Nova versão do Cofre de Hades disponível: "
-                   f"v{info.latest}. Use o botão Ver novidades.")
+                   f"v{info.latest}. Use o botão {update_action}.")
 
     def open_update_page() -> None:
         info = pending_update[0]
+        if deb:
+            url = ubuntu.download_url(info.latest) if info and info.source == "release" else ubuntu.SITE
+            webbrowser.open(url)
+            set_status("Abra o .deb no instalador do Ubuntu e confirme a atualização.")
+            return
         webbrowser.open(info.url if info else updater.RELEASES_PAGE_URL)
         set_status("Página da nova versão aberta no navegador.")
 
@@ -1065,6 +1081,8 @@ def run_gui(args) -> int:
               "logout": lambda: request_logout()}
     if mac:
         extras.update(login_var=login, toggle_login=lambda: toggle_login())
+    if deb:
+        extras["ubuntu"] = lambda section: ubuntu.settings(root, section, busy, request_exit)
     recycle = TrashWindow(root, engine, run_operation, busy,
                           update_check_cmd=lambda: start_update_check(manual=True),
                           update_auto_var=update_auto_var,

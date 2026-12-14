@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.25.0 (instalador .deb para Ubuntu)
+# Cofre de Hades — v0.26.0 (integração com o Ubuntu)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,
@@ -43,10 +43,18 @@ Clique com o botão direito no arquivo e escolha **Abrir com** e o instalador de
 aplicativos do Ubuntu. Clique em **Instalar**, confirme a senha do computador
 e procure **Cofre de Hades** nos aplicativos. Não extraia o pacote.
 
-O pacote instala o programa em `/usr/bin/cofre-de-hades`. Se você instalou
-uma cópia antiga pelo arquivo compactado, o atalho local pode continuar
-abrindo essa cópia. Encerre o aplicativo e use o desinstalador do pacote
-antigo para retirar o atalho local. Os dados do cofre ficam fora do .deb.
+Abra o lançador com o **H** violeta. Na primeira abertura, a versão .deb
+arquiva o lançador local padrão anterior com a extensão .bak. Lançadores
+personalizados são preservados. O comando antigo em ~/.local/bin pode continuar
+apontando para a cópia anterior. O novo menu usa /usr/bin/cofre-de-hades.
+
+Em **Configurações → Ubuntu**, crie ou remova o atalho da área de trabalho.
+Se o Ubuntu solicitar, clique com o botão direito no atalho e escolha
+**Permitir iniciar**. Para atualizar, abra o novo .deb pelo instalador
+de aplicativos, confirme a atualização e reabra o Cofre. Para remover o
+pacote, use **Desinstalar aplicativo** e confirme a autorização do sistema.
+Os dados do usuário são preservados. A exibição na central de aplicativos
+depende do suporte da distribuição a pacotes locais e aos metadados AppStream.
 
 ### Executável Linux
 

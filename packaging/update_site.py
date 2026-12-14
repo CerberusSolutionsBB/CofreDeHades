@@ -54,7 +54,7 @@ def render(html, release, repo):
           <ol class="download__steps">
             <li>Baixe o arquivo <strong>.deb</strong> sem descompactar.</li>
             <li>Clique com o botão direito e escolha <strong>Abrir com</strong> e o instalador de aplicativos.</li>
-            <li>Clique em <strong>Instalar</strong> e abra <strong>Cofre de Hades</strong> pelo menu de aplicativos.</li>
+            <li>Clique em <strong>Instalar</strong> ou <strong>Atualizar</strong>. No menu de aplicativos, abra o <strong>Cofre de Hades</strong> com o H violeta.</li>
           </ol>
           <a href="{deb}" class="btn btn--primary btn--block">Baixar para Ubuntu (.deb)</a>
           <p class="download__extra"><a href="{tar}">Outras distribuições Linux (.tar.gz)</a> · x86_64 · glibc 2.35+</p>

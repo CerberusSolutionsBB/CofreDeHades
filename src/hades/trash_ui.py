@@ -199,6 +199,9 @@ class TrashWindow:
             ttk.Button(updates, text="Verificar atualizações agora",
                        command=self.update_check_cmd).pack(anchor="w")
 
+        if "ubuntu" in extras:
+            extras["ubuntu"](section)
+
         if "login_var" in extras:
             start = section("Inicialização", "Abrir o Cofre em segundo plano quando você "
                             "entrar no Mac, mantendo a sincronização.")
