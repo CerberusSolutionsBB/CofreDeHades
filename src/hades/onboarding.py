@@ -153,8 +153,8 @@ def run_access(root, args, worker_type, font, version):
 
     p = get_palette("escuro")
     bg, fg = p["bg_base"], p["text_100"]
-    field = p["bg_surface"]      # fundo do card
-    entry_bg = p["bg_base"]      # fundo dos campos de entrada (contrastante)
+    field = p["bg_surface"]      # fundo do card (cinza escuro visível contra o preto)
+    entry_bg = "#0d0d0d"         # fundo dos inputs (contrastante com o card)
     accent = p["accent"]
     edge = p["border"]
     secondary = p["bg_panel"]

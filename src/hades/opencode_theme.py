@@ -54,16 +54,16 @@ LIGHT = {
 # ---------------------------------------------------------------------------
 
 DARK = {
-    # 60% — Fundo base
-    "bg_base": "#0a0a0a",
-    "bg_surface": "#141414",
-    "bg_panel": "#1e1e1e",
+    # 60% — Fundo base (preto puro)
+    "bg_base": "#000000",
+    "bg_surface": "#0a0a0a",
+    "bg_panel": "#141414",
     # 30% — Texto e bordas (tinta base)
     "text_100": "#eeeeee",   # 100% — texto principal
     "text_72": "#aeaeae",    # 72% — texto secundário
     "text_28": "#4b4b4b",    # 28% — texto suave / placeholder
-    "border": "#2a2a2a",
-    "border_focus": "#4b4b4b",
+    "border": "#333333",
+    "border_focus": "#626262",
     # 10% — Destaque (tinta base monocromática)
     "accent": "#eeeeee",
     "accent_hover": "#d2d2d2",
@@ -298,6 +298,9 @@ def secondary_button(parent: tk.Widget, text: str, command,
                     bd=1, relief="solid",
                     font=ui_font(FONT_SIZE_NORMAL),
                     cursor="hand2", **kwargs)
+    # Borda visível para contraste contra o fundo escuro
+    btn.configure(highlightbackground=p["border"], highlightthickness=1,
+                  highlightcolor=p["border_focus"])
     return btn
 
 
