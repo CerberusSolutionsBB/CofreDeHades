@@ -150,6 +150,9 @@ def run_access(root, args, worker_type, font, version):
     window.withdraw()
     window.title(f"Cofre de Hades — v{version}")
     window.resizable(False, False)
+    # Tamanho mínimo para ser claramente visível na tela
+    window.geometry("560x480")
+    window.minsize(560, 480)
 
     p = get_palette("escuro")
     bg, fg = p["bg_base"], p["text_100"]
@@ -471,6 +474,9 @@ def run_access(root, args, worker_type, font, version):
     start()
     window.deiconify()
     window.lift()
+    window.attributes('-topmost', True)
+    window.after(100, lambda: window.attributes('-topmost', False))
+    window.focus_force()
     window.grab_set()
     root.wait_window(window)
     return worker
