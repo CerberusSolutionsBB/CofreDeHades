@@ -216,15 +216,16 @@ class OpenCodeLayout:
                      command: Callable, selected: bool = False) -> tk.Frame:
         """Adiciona um item à lista da sidebar (estilo OpenCode).
 
-        Item com cantos arredondados no hover, padding menor e destaque
-        monocromático quando selecionado.
+        Item com cantos completamente retos (estilo terminal), padding
+        mínimo e destaque monocromático quando selecionado. Sem
+        arredondamento de cantos.
         """
         p = self.p
         item = tk.Frame(self.list_container, background=p["bg_panel"])
-        item.pack(fill="x", padx=6, pady=2)
+        item.pack(fill="x", padx=0, pady=0)
 
         inner = tk.Frame(item, background=p["bg_panel"])
-        inner.pack(fill="x", padx=10, pady=6)
+        inner.pack(fill="x", padx=8, pady=2)
 
         # Ícone
         tk.Label(inner, text=icon, font=ui_font(13),
@@ -232,7 +233,7 @@ class OpenCodeLayout:
 
         # Texto e metadados
         text_frame = tk.Frame(inner, background=p["bg_panel"])
-        text_frame.pack(side="left", fill="x", expand=True, padx=(10, 0))
+        text_frame.pack(side="left", fill="x", expand=True, padx=(8, 0))
         tk.Label(text_frame, text=title, font=ui_font(11, bold=True),
                  background=p["bg_panel"], foreground=p["text_100"],
                  anchor="w").pack(anchor="w")
@@ -256,7 +257,7 @@ class OpenCodeLayout:
         inner.bind("<Button-1>", on_click)
         text_frame.bind("<Button-1>", on_click)
 
-        # Hover com cantos arredondados (simulado via cor de fundo)
+        # Hover (cantos retos, sem arredondamento)
         def enter(_e):
             if item.cget("background") != p["bg_base"]:
                 item.configure(background=p["bg_surface"])
