@@ -92,12 +92,12 @@ def get_palette(name: str = "escuro") -> dict:
 MONO_FAMILY = ("Menlo", "Monaco", "Consolas", "Courier New", "monospace")
 UI_FAMILY = ("Segoe UI", "Helvetica Neue", "Roboto", "Ubuntu", "sans-serif")
 
-# Tamanhos de letra (estilo terminal, tamanhos fixos e legíveis)
-FONT_SIZE_SMALL = 10
-FONT_SIZE_NORMAL = 11
-FONT_SIZE_MEDIUM = 13
-FONT_SIZE_LARGE = 15
-FONT_SIZE_TITLE = 17
+# Tamanhos de letra (estilo terminal, 9pt base, negrito para destaque)
+FONT_SIZE_SMALL = 9
+FONT_SIZE_NORMAL = 9
+FONT_SIZE_MEDIUM = 9
+FONT_SIZE_LARGE = 9
+FONT_SIZE_TITLE = 9
 
 
 def mono_font(size: int = FONT_SIZE_NORMAL, bold: bool = False) -> tuple:

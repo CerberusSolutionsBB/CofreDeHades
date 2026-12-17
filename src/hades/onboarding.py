@@ -170,15 +170,15 @@ def run_access(root, args, worker_type, font, version):
         pass
     style.configure("Access.TFrame", background=bg)
     style.configure("Access.TLabel", background=bg, foreground=fg,
-                    font=ui_font(13))
+                    font=ui_font(9))
     style.configure("Access.Muted.TLabel", background=bg, foreground=muted,
-                    font=ui_font(11))
+                    font=ui_font(9))
     style.configure("Access.TEntry",
                     fieldbackground=field, foreground=fg,
                     insertcolor=accent,
                     bordercolor=edge, lightcolor=field,
                     darkcolor=field, padding=(10, 8),
-                    font=mono_font(13))
+                    font=mono_font(9))
     style.map("Access.TEntry",
               bordercolor=[("focus", p["border_focus"])],
               foreground=[("disabled", muted)])
@@ -190,16 +190,16 @@ def run_access(root, args, worker_type, font, version):
     # Marca (topo)
     brand = tk.Frame(container, background=bg)
     brand.pack(fill="x", pady=(0, 24))
-    tk.Label(brand, text="H", font=ui_font(26, bold=True),
+    tk.Label(brand, text="H", font=mono_font(9, bold=True),
              background=bg, foreground=fg).pack(side="left")
-    tk.Label(brand, text="Cofre de Hades", font=ui_font(17, bold=True),
+    tk.Label(brand, text="Cofre de Hades", font=ui_font(9, bold=True),
              background=bg, foreground=fg).pack(side="left", padx=(10, 0))
-    tk.Label(brand, text=f"v{version}", font=ui_font(11),
+    tk.Label(brand, text=f"v{version}", font=ui_font(9),
              background=bg, foreground=muted).pack(side="right")
 
     # Linha divisória sutil
     line = tk.Frame(container, background=edge, height=1)
-    line.pack(fill="x", pady=(0, 26))
+    line.pack(fill="x", pady=(0, 24))
 
     # Card de conteúdo
     card = tk.Frame(container, background=field)
@@ -209,7 +209,7 @@ def run_access(root, args, worker_type, font, version):
     footer = tk.Frame(window, background=bg)
     footer.pack(side="bottom", fill="x", padx=30, pady=(0, 18))
     tk.Label(footer, text="Criptografado de ponta a ponta · seus arquivos, só seus",
-             font=ui_font(11), background=bg, foreground=muted).pack(side="left")
+             font=ui_font(9), background=bg, foreground=muted).pack(side="left")
 
     worker = None
     cancelled = False
@@ -263,26 +263,16 @@ def run_access(root, args, worker_type, font, version):
             "error": ("Não foi possível entrar", data.get("message", "")),
         }
         title, body = labels[step]
-
-        # Título
-        add(pack_w(tk.Label(card, text=title, font=ui_font(17, bold=True),
-                            background=field, foreground=fg), anchor="w", pady=(0, 10)))
-        # Corpo
-        add(pack_w(tk.Label(card, text=body, font=ui_font(13),
-                            background=field, foreground=muted,
-                            wraplength=430, justify="left"), anchor="w", pady=(0, 22)))
-
-        # --- etapas específicas ---
         entries = []
 
         if step == "credentials":
-            tk.Label(container if False else card, text="Abrir my.telegram.org",
-                     font=ui_font(13, bold=True), background=field, foreground=fg).pack(anchor="w", pady=(0, 8))
+            tk.Label(card, text="Abrir my.telegram.org",
+                     font=ui_font(9, bold=True), background=field, foreground=fg).pack(anchor="w", pady=(0, 8))
             tk.Button(card, text="Abrir my.telegram.org ↗",
                       command=lambda: webbrowser.open("https://my.telegram.org/apps"),
                       bg=bg, fg=fg, activebackground=secondary,
                       activeforeground=fg, bd=1, relief="solid",
-                      font=ui_font(13), cursor="hand2").pack(anchor="w", pady=(0, 14))
+                      font=ui_font(9), cursor="hand2").pack(anchor="w", pady=(0, 14))
 
         if step == "qr":
             qr = qrcode.QRCode(box_size=5, border=4)
@@ -294,11 +284,11 @@ def run_access(root, args, worker_type, font, version):
             qr_label.pack(pady=(0, 10))
             add(qr_label)
             add(pack_w(tk.Label(card, text="O código se renova automaticamente. Não o compartilhe.",
-                                font=ui_font(11), background=field, foreground=muted),
+                                font=ui_font(9), background=field, foreground=muted),
                        anchor="w"))
 
         if step == "account":
-            tk.Label(card, text=data["account"], font=mono_font(13, bold=True),
+            tk.Label(card, text=data["account"], font=mono_font(9, bold=True),
                      background=field, foreground=fg, wraplength=410,
                      justify="left").pack(anchor="w")
 
@@ -312,10 +302,10 @@ def run_access(root, args, worker_type, font, version):
         }
         field_labels = fields_map.get(step, [])
         for label in field_labels:
-            tk.Label(card, text=label, font=ui_font(13, bold=True),
+            tk.Label(card, text=label, font=ui_font(9, bold=True),
                      background=field, foreground=fg).pack(anchor="w", pady=(0, 6))
             show = "" if label != "App api_hash" else "•"
-            entry = tk.Entry(card, show=show, font=mono_font(13),
+            entry = tk.Entry(card, show=show, font=mono_font(9),
                              background=entry_bg, foreground=fg,
                              insertcolor=accent, relief="solid",
                              bd=1, highlightthickness=0)
@@ -324,21 +314,21 @@ def run_access(root, args, worker_type, font, version):
             entries.append(entry)
 
         if step == "kit":
-            tk.Label(card, text=data["kit"], font=mono_font(13),
+            tk.Label(card, text=data["kit"], font=mono_font(9),
                      background=field, foreground=fg,
                      wraplength=400, justify="left").pack(pady=10)
             saved = tk.BooleanVar(window)
             cb = tk.Checkbutton(card, text="Guardei o kit em um local seguro",
                                 variable=saved, background=field, foreground=fg,
                                 activebackground=field, activeforeground=fg,
-                                selectcolor=field, font=ui_font(13),
+                                selectcolor=field, font=ui_font(9),
                                 highlightthickness=0, bd=0)
             cb.pack(anchor="w", pady=(0, 10))
             current["widgets"].append(("saved_var", saved))
 
         # Feedback de erro
         feedback = tk.Label(card, text=data.get("error", ""),
-                            font=ui_font(11), background=field,
+                            font=ui_font(9), background=field,
                             foreground=p["error"], wraplength=405,
                             justify="left")
         feedback.pack(anchor="w", pady=(2, 16))
@@ -377,7 +367,7 @@ def run_access(root, args, worker_type, font, version):
                           activebackground=secondary,
                           activeforeground=fg,
                           bd=0, relief="flat",
-                          font=ui_font(13), cursor="hand2")
+                          font=ui_font(9), cursor="hand2")
             b.pack(side="left")
             return b
 

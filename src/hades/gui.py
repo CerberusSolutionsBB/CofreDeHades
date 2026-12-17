@@ -173,7 +173,7 @@ def run_gui(args) -> int:
 
     root.bind_class("Treeview", "<Motion>", row_cursor, add="+")
     root.tk.call("tk", "appname", "Cofre de Hades")
-    from .opencode_theme import get_palette, ui_font, mono_font
+    from .opencode_theme import get_palette, ui_font, mono_font, FONT_SIZE_NORMAL
     from .mac_visuals import dark_appearance
     theme_name = ["escuro" if dark_appearance() else "claro"]
     p = get_palette(theme_name[0])
@@ -186,8 +186,8 @@ def run_gui(args) -> int:
     font_index = [vm.DEFAULT_FONT_INDEX]
 
     def font(bold: bool = False, bigger: int = 0):
-        size = vm.font_size(font_index[0]) + bigger
-        return ui_font(size, bold)
+        # 9pt base, negrito para destaque (sem variações de tamanho)
+        return ui_font(FONT_SIZE_NORMAL, bold)
 
     # ---------- senha do cofre ----------
     worker: EngineThread | None = None
