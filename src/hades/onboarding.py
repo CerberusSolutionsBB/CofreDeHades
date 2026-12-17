@@ -153,7 +153,8 @@ def run_access(root, args, worker_type, font, version):
 
     p = get_palette("escuro")
     bg, fg = p["bg_base"], p["text_100"]
-    field = p["bg_surface"]
+    field = p["bg_surface"]      # fundo do card
+    entry_bg = p["bg_base"]      # fundo dos campos de entrada (contrastante)
     accent = p["accent"]
     edge = p["border"]
     secondary = p["bg_panel"]
@@ -315,7 +316,7 @@ def run_access(root, args, worker_type, font, version):
                      background=field, foreground=fg).pack(anchor="w", pady=(0, 6))
             show = "" if label != "App api_hash" else "•"
             entry = tk.Entry(card, show=show, font=mono_font(13),
-                             background=field, foreground=fg,
+                             background=entry_bg, foreground=fg,
                              insertcolor=accent, relief="solid",
                              bd=1, highlightthickness=0)
             entry.configure(highlightbackground=edge, highlightcolor=p["border_focus"])
