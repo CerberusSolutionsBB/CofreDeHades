@@ -174,7 +174,7 @@ def run_gui(args) -> int:
     root.bind_class("Treeview", "<Motion>", row_cursor, add="+")
     root.tk.call("tk", "appname", "Cofre de Hades")
     from .opencode_theme import get_palette, ui_font, mono_font, FONT_SIZE_NORMAL
-    from .mac_visuals import dark_appearance
+    from .mac_visuals import dark_appearance, symbol
     theme_name = ["escuro" if dark_appearance() else "claro"]
     p = get_palette(theme_name[0])
 
@@ -241,7 +241,13 @@ def run_gui(args) -> int:
             return 0
 
     from .onboarding import run_access
-    worker = run_access(root, args, EngineThread, font, __version__)
+    from .webui import PALETTES, logo, Skin, apply_buttons, apply_tabs, web_family
+    family = web_family(nametofont("TkDefaultFont").actual("family"))
+
+    def access_font(bold=False, bigger=0):
+        return (family, vm.font_size(font_index[0]) + bigger, "bold" if bold else "normal")
+
+    worker = run_access(root, args, EngineThread, access_font, __version__)
     if worker is None:
         root.destroy()
         return 0

@@ -33,6 +33,8 @@ LIGHT = {
     "bg_panel": "#eaeaea",
     # 30% — Texto e bordas (tinta base)
     "text_100": "#1f1f1f",   # 100% — texto principal / contornos
+    "text_72": "#626262",
+    "text_28": "#d2d2d2",
     "text_70": "#626262",    # 70% — texto secundário
     "text_20": "#d2d2d2",    # 20% — preenchimento interno / suave
     "border": "#d2d2d2",
@@ -60,6 +62,8 @@ DARK = {
     "bg_panel": "#141414",
     # 30% — Texto e bordas (tinta base)
     "text_100": "#eeeeee",   # 100% — texto principal
+    "text_70": "#aeaeae",
+    "text_20": "#333333",
     "text_72": "#aeaeae",    # 72% — texto secundário
     "text_28": "#4b4b4b",    # 28% — texto suave / placeholder
     "border": "#333333",

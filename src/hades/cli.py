@@ -1167,6 +1167,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="inicia bloqueado no menu do macOS")
     gui.add_argument("--material", action="store_true",
                      help="abre a interface gráfica com Material Design 3")
+    gui.add_argument("--opencode", action="store_true",
+                     help="abre a interface gráfica no estilo OpenCode desktop")
     default_mount = cfgmod.default_mount_dir()
     mount = sub.add_parser(
         "mount", parents=[common],
@@ -1210,6 +1212,13 @@ def main(argv: list[str] | None = None) -> int:
             import tkinter as tk
             root = tk.Tk()
             MaterialGui(root, args)
+            root.mainloop()
+            return 0
+        if args.opencode:
+            from .opencode_gui import OpenCodeGui
+            import tkinter as tk
+            root = tk.Tk()
+            OpenCodeGui(root, args)
             root.mainloop()
             return 0
         from .gui import run_gui
