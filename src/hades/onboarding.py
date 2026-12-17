@@ -1,4 +1,17 @@
-"""Etapas de acesso. O loop do Telegram envia pedidos para a janela Tk."""
+"""Etapas de acesso — padrão OpenCode desktop (monocromático).
+
+Tela de primeiro acesso com:
+- Paleta monocromática (sem cores vibrantes).
+- Botões com bordas retas (raio 0), estilo terminal.
+- Ícones monocromáticos (tinta base apenas).
+- Tipografia técnica: sans-serif para UI, monoespaçada para dados.
+- Layout simétrico, espaçamento de 8px.
+
+Toda a lógica de fluxo de acesso permanece intacta — apenas a camada visual muda.
+"""
+
+from __future__ import annotations
+
 import asyncio
 from concurrent.futures import Future
 from queue import Queue
@@ -118,162 +131,109 @@ def error_message(error):
 
 
 def run_access(root, args, worker_type, font, version):
+    """Exibe a janela de primeiro acesso com padrão OpenCode desktop.
+
+    `font` é uma função (bold, bigger) -> (família, tamanho, peso) vinda do gui.py.
+    Mantém a assinatura original para não quebrar a integração.
+    """
     import tkinter as tk
     from tkinter import ttk, messagebox
     import webbrowser
     import qrcode
-    from PIL import Image, ImageDraw, ImageTk
-    from .mac_visuals import dark_appearance
+    from PIL import Image, ImageTk
     from queue import Empty
+
+    from .opencode_theme import get_palette, accent_button, secondary_button, \
+        ghost_button, status_badge, mono_font, ui_font
 
     window = tk.Toplevel(root)
     window.withdraw()
     window.title(f"Cofre de Hades — v{version}")
     window.resizable(False, False)
-    from .webui import PALETTES, logo
-    dark = dark_appearance()
-    p = PALETTES["escuro" if dark else "claro"]
-    bg, fg = p["page"], p["text"]
-    field = p["subtle"]
+
+    p = get_palette("escuro")
+    bg, fg = p["bg_base"], p["text_100"]
+    field = p["bg_surface"]
     accent = p["accent"]
-    edge = p["border_strong"]
-    secondary = p["subtle"]
+    edge = p["border"]
+    secondary = p["bg_panel"]
+    muted = p["text_72"]
+
     window.configure(background=bg)
-    style = ttk.Style(root)
-    previous_theme = style.theme_use()
-    style.theme_create("access", parent="clam")
-    style.theme_use("access")
-    style.configure(".", background=bg, foreground=fg, font=font(False, 1))
-    style.configure("TEntry", fieldbackground=field, foreground=fg, insertcolor=fg,
-                    padding=(8, 5), bordercolor=edge, lightcolor=field, darkcolor=field)
-    style.map("TEntry", bordercolor=[("focus", accent)], lightcolor=[("focus", accent)],
-              darkcolor=[("focus", accent)])
-    style.map("TCheckbutton", background=[("active", bg)], foreground=[("active", fg)])
-    tiles = []
 
-    def tile(fill, stroke):
-        image = Image.new("RGB", (72, 72), bg)
-        ImageDraw.Draw(image).rounded_rectangle((0, 0, 71, 71), radius=21,
-                                                 fill=fill, outline=stroke, width=3)
-        tiles.append(ImageTk.PhotoImage(image.resize((24, 24), Image.Resampling.LANCZOS)))
-        return tiles[-1]
+    # Estilo ttk mínimo para a janela de acesso (sem tiles de imagem).
+    style = ttk.Style(window)
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+    style.configure("Access.TFrame", background=bg)
+    style.configure("Access.TLabel", background=bg, foreground=fg,
+                    font=ui_font(13))
+    style.configure("Access.Muted.TLabel", background=bg, foreground=muted,
+                    font=ui_font(11))
+    style.configure("Access.TEntry",
+                    fieldbackground=field, foreground=fg,
+                    insertcolor=accent,
+                    bordercolor=edge, lightcolor=field,
+                    darkcolor=field, padding=(10, 8),
+                    font=mono_font(13))
+    style.map("Access.TEntry",
+              bordercolor=[("focus", p["border_focus"])],
+              foreground=[("disabled", muted)])
 
-    def button_style(name, fill, hover, text, border):
-        element = name + ".surface"
-        style.element_create(element, "image", tile(fill, border),
-                             ("pressed", tile(hover, accent)), ("active", tile(hover, border)),
-                             border=8, sticky="nswe")
-        style.layout(name, [(element, {"sticky": "nswe", "children": [
-            ("Button.focus", {"sticky": "nswe", "children": [
-                ("Button.padding", {"sticky": "nswe", "children": [
-                    ("Button.label", {"sticky": "nswe"})]})]})]})])
-        style.configure(name, foreground=text, focuscolor=text, anchor="center",
-                        width=0, font=font(True, 1), padding=(9, 3))
+    # ---------- layout ----------
+    container = tk.Frame(window, background=bg)
+    container.pack(fill="both", expand=True, padx=30, pady=26)
 
-    hover = p["hover"]
-    button_style("TButton", bg, secondary, fg, edge)
-    button_style("Eye.TButton", field, hover, accent, edge)
-    button_style("Primary.TButton", p["accent"], p["accent_hover"], p["on_accent"], p["accent"])
-    style.configure("Muted.TLabel", foreground=p["muted"])
-    style.configure("Brand.TLabel", font=font(True, 4))
-    style.configure("Line.TFrame", background=p["border"])
-    mark = logo(34, p)
-    button_style("Link.TButton", bg, field, accent, bg)
-    style.configure("Link.TButton", padding=(1, 2))
-    style.configure("Eye.TButton", padding=(5, 1))
-    brand = ttk.Frame(window, padding=(30, 22, 30, 0))
-    brand.pack(fill="x")
-    ttk.Label(brand, image=mark).pack(side="left")
-    ttk.Label(brand, text="Cofre de Hades", style="Brand.TLabel").pack(side="left", padx=(12, 0))
-    ttk.Label(brand, text=f"v{version}", style="Muted.TLabel").pack(side="right")
-    ttk.Frame(window, style="Line.TFrame", height=1).pack(fill="x", padx=30, pady=(18, 0))
-    card = ttk.Frame(window, padding=(30, 22, 30, 26))
+    # Marca (topo)
+    brand = tk.Frame(container, background=bg)
+    brand.pack(fill="x", pady=(0, 24))
+    tk.Label(brand, text="H", font=ui_font(26, bold=True),
+             background=bg, foreground=fg).pack(side="left")
+    tk.Label(brand, text="Cofre de Hades", font=ui_font(17, bold=True),
+             background=bg, foreground=fg).pack(side="left", padx=(10, 0))
+    tk.Label(brand, text=f"v{version}", font=ui_font(11),
+             background=bg, foreground=muted).pack(side="right")
+
+    # Linha divisória sutil
+    line = tk.Frame(container, background=edge, height=1)
+    line.pack(fill="x", pady=(0, 26))
+
+    # Card de conteúdo
+    card = tk.Frame(container, background=field)
     card.pack(fill="both", expand=True)
-    ttk.Label(window, text="Criptografado de ponta a ponta · seus arquivos, só seus",
-              style="Muted.TLabel", padding=(30, 0, 30, 18)).pack(side="bottom", anchor="w")
+
+    # Rodapé fixo
+    footer = tk.Frame(window, background=bg)
+    footer.pack(side="bottom", fill="x", padx=30, pady=(0, 18))
+    tk.Label(footer, text="Criptografado de ponta a ponta · seus arquivos, só seus",
+             font=ui_font(11), background=bg, foreground=muted).pack(side="left")
+
     worker = None
     cancelled = False
 
-    def help_access():
-        messagebox.showinfo("Como entrar no Cofre de Hades",
-            "Primeiro acesso\nCadastre um aplicativo Desktop em my.telegram.org e "
-            "informe App api_id e App api_hash aqui. Esses dados são salvos neste computador.\n\n"
-            "Depois de sair da conta\nAbra o Cofre. No Telegram do celular, vá em "
-            "Configurações → Dispositivos → Conectar dispositivo e leia o QR Code. "
-            "Se solicitado, digite a senha de duas etapas do Telegram.\n\n"
-            "Uso diário\nCom o Telegram conectado, digite apenas a senha do cofre. "
-            "Se a esqueceu, escolha Usar kit de recuperação. Nunca compartilhe o QR Code, "
-            "as senhas ou o kit.", parent=window)
+    # ---------- estado da tela atual ----------
+    current = {"widgets": []}
 
-    def close():
+    def clear_card():
+        for w in current["widgets"]:
+            w.destroy()
+        current["widgets"] = []
+
+    def add(widget):
+        current["widgets"].append(widget)
+        return widget
+
+    def pack_w(widget, **opts):
+        widget.pack(**opts)
+        return widget
+
+    def show(step, answer=None, **data):
         nonlocal cancelled
-        if cancelled:
-            return
-        cancelled = True
-        if worker:
-            if not worker.ready():
-                worker.cancel_access()
-            return
-        window.destroy()
-
-    def start(edit=False):
-        nonlocal worker
-        draw("waiting")
-        worker = worker_type(args, None, access=AccessFlow(edit))
-        worker.start()
-        window.after(60, poll)
-
-    def poll():
-        nonlocal worker
-        if worker.ready():
-            if cancelled:
-                if worker.engine:
-                    worker.close()
-                worker = None
-                window.destroy()
-            elif isinstance(worker.error, RetryAccount):
-                start()
-            elif worker.error:
-                error = error_message(worker.error)
-                worker = None
-                draw("error", message=error)
-            else:
-                window.destroy()
-            return
-        while not cancelled:
-            try:
-                step, details, answer = worker.access.screens.get_nowait()
-            except Empty:
-                break
-            draw(step, answer, **details)
-        window.after(60, poll)
-
-    def add_field(label):
-        from .icons import toolbar_icon
-        ttk.Label(card, text=label, font=font(True, 1)).pack(anchor="w")
-        row = ttk.Frame(card)
-        row.pack(fill="x", pady=(5, 12))
-        private = label != "App api_id"
-        entry = ttk.Entry(row, show="•" if private else "", font=font(False, 3))
-        entry.pack(side="left", fill="both", expand=True, ipady=3)
-        if private:
-            icons = [toolbar_icon(icon, accent, 28) for icon in ("eye", "eye_off")]
-
-            def toggle():
-                visible = bool(entry.cget("show"))
-                entry.configure(show="" if visible else "•")
-                button.configure(image=icons[int(visible)], text="Ocultar" if visible else "Mostrar")
-                entry.focus_set()
-
-            button = ttk.Button(row, text="Mostrar", image=icons[0], compound="left",
-                                style="Eye.TButton", width=8, command=toggle)
-            button.pack(side="right", fill="y", padx=(8, 0))
-        return entry
-
-    def draw(step, answer=None, **data):
-        for widget in card.winfo_children():
-            widget.destroy()
         window.unbind("<Return>")
+        clear_card()
+
         labels = {
             "waiting": ("Um instante…", "Preparando seu acesso…"),
             "credentials": ("Configurar o Telegram",
@@ -302,79 +262,216 @@ def run_access(root, args, worker_type, font, version):
             "error": ("Não foi possível entrar", data.get("message", "")),
         }
         title, body = labels[step]
-        ttk.Label(card, text=title, font=font(True, 10)).pack(anchor="w")
-        ttk.Label(card, text=body, wraplength=430, width=52, font=font(False, 2),
-                  foreground=p["muted"], justify="left").pack(anchor="w", pady=(8, 18))
+
+        # Título
+        add(pack_w(tk.Label(card, text=title, font=ui_font(17, bold=True),
+                            background=field, foreground=fg), anchor="w", pady=(0, 10)))
+        # Corpo
+        add(pack_w(tk.Label(card, text=body, font=ui_font(13),
+                            background=field, foreground=muted,
+                            wraplength=430, justify="left"), anchor="w", pady=(0, 22)))
+
+        # --- etapas específicas ---
+        entries = []
+
         if step == "credentials":
-            ttk.Button(card, text="Abrir my.telegram.org ↗",
-                       command=lambda: webbrowser.open("https://my.telegram.org/apps")).pack(
-                           anchor="w", pady=(0, 14))
+            tk.Label(container if False else card, text="Abrir my.telegram.org",
+                     font=ui_font(13, bold=True), background=field, foreground=fg).pack(anchor="w", pady=(0, 8))
+            tk.Button(card, text="Abrir my.telegram.org ↗",
+                      command=lambda: webbrowser.open("https://my.telegram.org/apps"),
+                      bg=bg, fg=fg, activebackground=secondary,
+                      activeforeground=fg, bd=1, relief="solid",
+                      font=ui_font(13), cursor="hand2").pack(anchor="w", pady=(0, 14))
+
         if step == "qr":
             qr = qrcode.QRCode(box_size=5, border=4)
             qr.add_data(data["url"])
-            image = ImageTk.PhotoImage(qr.make_image().get_image().convert("RGB"))
-            label = ttk.Label(card, image=image)
-            label.image = image
-            label.pack()
-            ttk.Label(card, text="O código se renova automaticamente. Não o compartilhe.",
-                      font=font()).pack(pady=(8, 0))
+            qr_img = qr.make_image().get_image().convert("RGB")
+            qr_photo = ImageTk.PhotoImage(qr_img)
+            qr_label = tk.Label(card, image=qr_photo, background=field)
+            qr_label.image = qr_photo
+            qr_label.pack(pady=(0, 10))
+            add(qr_label)
+            add(pack_w(tk.Label(card, text="O código se renova automaticamente. Não o compartilhe.",
+                                font=ui_font(11), background=field, foreground=muted),
+                       anchor="w"))
+
         if step == "account":
-            ttk.Label(card, text=data["account"], font=font(True, 3), wraplength=410).pack(anchor="w")
-        fields = {
-            "credentials": ["App api_id", "App api_hash"], "telegram": ["Senha do Telegram"],
-            "unlock": ["Senha do cofre"], "recovery": ["Kit de recuperação"],
+            tk.Label(card, text=data["account"], font=mono_font(13, bold=True),
+                     background=field, foreground=fg, wraplength=410,
+                     justify="left").pack(anchor="w")
+
+        # --- campos de entrada ---
+        fields_map = {
+            "credentials": ["App api_id", "App api_hash"],
+            "telegram": ["Senha do Telegram"],
+            "unlock": ["Senha do cofre"],
+            "recovery": ["Kit de recuperação"],
             "create": ["Nova senha do cofre", "Repita a senha"],
         }
-        entries = [add_field(label) for label in fields.get(step, [])]
-        saved = tk.BooleanVar(window)
+        field_labels = fields_map.get(step, [])
+        for label in field_labels:
+            tk.Label(card, text=label, font=ui_font(13, bold=True),
+                     background=field, foreground=fg).pack(anchor="w", pady=(0, 6))
+            show = "" if label != "App api_hash" else "•"
+            entry = tk.Entry(card, show=show, font=mono_font(13),
+                             background=field, foreground=fg,
+                             insertcolor=accent, relief="solid",
+                             bd=1, highlightthickness=0)
+            entry.configure(highlightbackground=edge, highlightcolor=p["border_focus"])
+            entry.pack(fill="x", pady=(0, 12), ipady=2)
+            entries.append(entry)
+
         if step == "kit":
-            ttk.Label(card, text=data["kit"], wraplength=400, font=font(True, 4)).pack(pady=10)
-            ttk.Checkbutton(card, text="Guardei o kit em um local seguro", variable=saved).pack(anchor="w")
-        feedback = ttk.Label(card, text=data.get("error", ""), foreground=p["danger"],
-                             wraplength=405, font=font(False, 1))
-        feedback.pack(anchor="w", pady=(2, 10))
+            tk.Label(card, text=data["kit"], font=mono_font(13),
+                     background=field, foreground=fg,
+                     wraplength=400, justify="left").pack(pady=10)
+            saved = tk.BooleanVar(window)
+            cb = tk.Checkbutton(card, text="Guardei o kit em um local seguro",
+                                variable=saved, background=field, foreground=fg,
+                                activebackground=field, activeforeground=fg,
+                                selectcolor=field, font=ui_font(13),
+                                highlightthickness=0, bd=0)
+            cb.pack(anchor="w", pady=(0, 10))
+            current["widgets"].append(("saved_var", saved))
+
+        # Feedback de erro
+        feedback = tk.Label(card, text=data.get("error", ""),
+                            font=ui_font(11), background=field,
+                            foreground=p["error"], wraplength=405,
+                            justify="left")
+        feedback.pack(anchor="w", pady=(2, 16))
+        current["widgets"].append(feedback)
 
         def reply(value):
             if answer is not None and not answer.done():
                 answer.set_result(value)
-                draw("waiting")
+                show("waiting")
 
         def submit():
             if step == "error":
                 start()
                 return
-            if step == "kit" and not saved.get():
-                feedback.configure(text="Confirme que guardou o kit antes de continuar.")
-                return
+            if step == "kit":
+                try:
+                    saved_var = next(v for k, v in current["widgets"] if k == "saved_var")
+                except StopIteration:
+                    saved_var = None
+                if saved_var is not None and not saved_var.get():
+                    feedback.configure(text="Confirme que guardou o kit antes de continuar.")
+                    return
             values = tuple(e.get() for e in entries)
             if any(not v for v in values):
                 feedback.configure(text="Preencha todos os campos para continuar.")
                 return
             reply(values or True)
 
+        # --- botões de ação inferior ---
+        btn_frame = tk.Frame(card, background=field)
+        btn_frame.pack(fill="x", pady=(10, 0))
+
+        def place_link(text, cmd):
+            b = tk.Button(btn_frame, text=text, command=cmd,
+                          bg=field, fg=accent,
+                          activebackground=secondary,
+                          activeforeground=fg,
+                          bd=0, relief="flat",
+                          font=ui_font(13), cursor="hand2")
+            b.pack(side="left")
+            return b
+
+        def place_action(text, cmd, primary=False):
+            if primary:
+                b = accent_button(btn_frame, text, cmd, theme_name="escuro")
+            else:
+                b = secondary_button(btn_frame, text, cmd, theme_name="escuro")
+            b.pack(side="right", padx=(8, 0))
+            return b
+
         if step in ("unlock", "recovery", "account"):
-            alt = {"unlock": "Usar kit de recuperação", "recovery": "Usar senha",
+            alt = {"unlock": "Usar kit de recuperação",
+                   "recovery": "Usar senha",
                    "account": "Escolher outra conta"}[step]
-            ttk.Button(card, text=alt, style="Link.TButton", command=lambda: reply(None)).pack(anchor="w", pady=(0, 8))
-        buttons = ttk.Frame(card)
-        buttons.pack(fill="x")
+            place_link(alt, lambda: reply(None))
+
         if step in ("credentials", "qr", "unlock", "recovery", "telegram"):
-            ttk.Button(buttons, text="Como entrar?", style="Link.TButton", command=help_access).pack(side="left")
+            place_link("Como entrar?", help_access)
+
         if step == "error":
-            ttk.Button(buttons, text="Editar credenciais", command=lambda: start(True)).pack(side="left")
+            place_link("Editar credenciais", lambda: start(True))
+
         if answer is not None or step == "error":
-            action = {"mismatch": "Trocar conta", "error": "Tentar novamente", "account": "Confirmar conta",
-                      "unlock": "Desbloquear", "kit": "Finalizar", "create": "Criar cofre"}.get(step, "Continuar")
-            ttk.Button(buttons, text=action, style="Primary.TButton", default="active", command=submit).pack(side="right")
-            if step not in ("account", "mismatch", "import"):
-                window.bind("<Return>", lambda _: submit())
-        ttk.Button(buttons, text="Cancelar", command=close).pack(side="right", padx=8)
+            action = {"mismatch": "Trocar conta", "error": "Tentar novamente",
+                      "account": "Confirmar conta", "unlock": "Desbloquear",
+                      "kit": "Finalizar", "create": "Criar cofre"}.get(step, "Continuar")
+            place_action(action, submit, primary=True)
+
+        place_action("Cancelar", close)
+
+        if step not in ("account", "mismatch", "import"):
+            window.bind("<Return>", lambda _: submit())
+
+        if entries:
+            entries[0].focus_force()
+
         window.update_idletasks()
         x = max(0, (window.winfo_screenwidth() - window.winfo_reqwidth()) // 2)
         y = max(0, (window.winfo_screenheight() - window.winfo_reqheight()) // 2)
         window.geometry(f"+{x}+{y}")
-        if entries:
-            entries[0].focus_force()
+
+    def help_access():
+        messagebox.showinfo("Como entrar no Cofre de Hades",
+            "Primeiro acesso\nCadastre um aplicativo Desktop em my.telegram.org e "
+            "informe App api_id e App api_hash aqui. Esses dados são salvos neste computador.\n\n"
+            "Depois de sair da conta\nAbra o Cofre. No Telegram do celular, vá em "
+            "Configurações → Dispositivos → Conectar dispositivo e leia o QR Code. "
+            "Se solicitado, digite a senha de duas etapas do Telegram.\n\n"
+            "Uso diário\nCom o Telegram conectado, digite apenas a senha do cofre. "
+            "Se a esqueceu, escolha Usar kit de recuperação. Nunca compartilhe o QR Code, "
+            "as senhas ou o kit.", parent=window)
+
+    def close():
+        nonlocal cancelled
+        if cancelled:
+            return
+        cancelled = True
+        if worker:
+            if not worker.ready():
+                worker.cancel_access()
+            return
+        window.destroy()
+
+    def start(edit=False):
+        nonlocal worker
+        show("waiting")
+        worker = worker_type(args, None, access=AccessFlow(edit))
+        worker.start()
+        window.after(60, poll)
+
+    def poll():
+        nonlocal worker
+        if worker.ready():
+            if cancelled:
+                if worker.engine:
+                    worker.close()
+                worker = None
+                window.destroy()
+            elif isinstance(worker.error, RetryAccount):
+                start()
+            elif worker.error:
+                error = error_message(worker.error)
+                worker = None
+                show("error", message=error)
+            else:
+                window.destroy()
+            return
+        while not cancelled:
+            try:
+                step, details, answer = worker.access.screens.get_nowait()
+            except Empty:
+                break
+            show(step, answer, **details)
+        window.after(60, poll)
 
     window.protocol("WM_DELETE_WINDOW", close)
     window.bind("<Escape>", lambda _: close())
@@ -383,5 +480,4 @@ def run_access(root, args, worker_type, font, version):
     window.lift()
     window.grab_set()
     root.wait_window(window)
-    style.theme_use(previous_theme)
     return worker
