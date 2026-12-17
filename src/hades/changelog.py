@@ -65,6 +65,13 @@ TECHNOLOGIES = [
 
 # (versão, data, título, [mudanças])
 VERSIONS = [
+    ("1.0.0", "17/12/2026", "Design OpenCode desktop monocromático", [
+        "Tema monocromático inspirado em terminais (Terminal Mono).",
+        "Fonte 9pt uniforme, negrito para destaque.",
+        "Contraste total na tela de acesso: fundo preto puro, inputs com borda visível.",
+        "Botões legíveis contra fundo preto, textos e inputs simétricos.",
+        "Design flat sem degradês, sombras ou cores vibrantes.",
+    ]),
     ("0.26.0", "14/12/2026", "Integração com o Ubuntu", [
         "Ícone próprio, metadados AppStream e migração de lançadores antigos.",
         "Atalho opcional na área de trabalho, atualização e remoção pela interface.",
