@@ -153,13 +153,13 @@ def run_access(root, args, worker_type, font, version):
 
     p = get_palette("escuro")
     bg, fg = p["bg_base"], p["text_100"]
-    field = p["bg_surface"]      # fundo do card
-    entry_bg = "#1a1a1a"         # fundo dos inputs (contrastante com card preto)
-    entry_border = "#333333"     # borda dos inputs (visível contra preto)
+    field = "#1a1a1a"        # fundo do card (visível contra o preto puro)
+    entry_bg = "#333333"     # fundo dos inputs (contrastante com o card)
+    entry_border = "#555555" # borda dos inputs (visível contra o cinza escuro)
     accent = p["accent"]
     edge = p["border"]
-    secondary_bg = "#262626"     # fundo botão secundário (visível contra preto)
-    secondary_fg = "#eeeeee"     # texto botão secundário
+    secondary_bg = "#3a3a3a" # fundo botão secundário (visível contra o card)
+    secondary_fg = "#eeeeee" # texto botão secundário
     muted = p["text_72"]
 
     window.configure(background=bg)
@@ -176,10 +176,10 @@ def run_access(root, args, worker_type, font, version):
     style.configure("Access.Muted.TLabel", background=bg, foreground=muted,
                     font=ui_font(9))
     style.configure("Access.TEntry",
-                    fieldbackground=field, foreground=fg,
+                    fieldbackground=entry_bg, foreground=fg,
                     insertcolor=accent,
-                    bordercolor=edge, lightcolor=field,
-                    darkcolor=field, padding=(10, 8),
+                    bordercolor=entry_border, lightcolor=entry_bg,
+                    darkcolor=entry_bg, padding=(10, 8),
                     font=mono_font(9))
     style.map("Access.TEntry",
               bordercolor=[("focus", p["border_focus"])],
@@ -311,7 +311,7 @@ def run_access(root, args, worker_type, font, version):
                              background=entry_bg, foreground=fg,
                              insertcolor=accent, relief="solid",
                              bd=1, highlightthickness=0)
-            entry.configure(highlightbackground=edge, highlightcolor=p["border_focus"])
+            entry.configure(highlightbackground=entry_border, highlightcolor=p["border_focus"])
             entry.pack(fill="x", pady=(0, 12), ipady=2)
             entries.append(entry)
 
