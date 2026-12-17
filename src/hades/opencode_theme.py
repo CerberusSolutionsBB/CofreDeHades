@@ -295,11 +295,11 @@ def secondary_button(parent: tk.Widget, text: str, command,
                     bg=p["bg_panel"], fg=p["text_100"],
                     activebackground=p["bg_surface"],
                     activeforeground=p["text_100"],
-                    bd=1, relief="solid",
+                    bd=0, relief="flat",
                     font=ui_font(FONT_SIZE_NORMAL),
                     cursor="hand2", **kwargs)
-    # Borda visível para contraste contra o fundo escuro
-    btn.configure(highlightbackground=p["border"], highlightthickness=1,
+    # Borda sutil para contraste contra fundo preto
+    btn.configure(highlightbackground=p["border"], highlightthickness=0,
                   highlightcolor=p["border_focus"])
     return btn
 

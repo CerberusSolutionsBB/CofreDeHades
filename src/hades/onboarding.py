@@ -365,8 +365,8 @@ def run_access(root, args, worker_type, font, version):
 
         def place_link(text, cmd):
             b = tk.Button(btn_frame, text=text, command=cmd,
-                          bg=field, fg=accent,
-                          activebackground=secondary,
+                          bg=bg, fg=accent,
+                          activebackground=secondary_bg,
                           activeforeground=fg,
                           bd=0, relief="flat",
                           font=ui_font(9), cursor="hand2")
