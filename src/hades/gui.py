@@ -175,7 +175,8 @@ def run_gui(args) -> int:
     root.tk.call("tk", "appname", "Cofre de Hades")
     from .webui import PALETTES, Skin, apply_buttons, apply_tabs, logo, web_family
     family = web_family(nametofont("TkDefaultFont").actual("family"))
-    root.title(f"Cofre de Hades — v{__version__}")
+
+    root.title(f"Cofre de Hades — v1.0.0")
     root.minsize(800, 580)
     root.geometry("1080x710")
 
@@ -244,10 +245,17 @@ def run_gui(args) -> int:
         root.destroy()
         return 0
     root.deiconify()
+    # Aplica o tema OpenCode desktop (monocromático, claro ou escuro)
+    # depois do fluxo de onboarding para não interferir nos estilos
+    # criados dinamicamente pela tela de primeiro acesso.
+    from .opencode_theme import apply_opencode_theme
+    apply_opencode_theme(root, theme_name[0])
     if root.tk.call("tk", "windowingsystem") == "x11":
         root.attributes("-zoomed", True)
     else:
         root.state("zoomed")
+    root.lift()
+    root.focus_force()
 
     status_var = tk.StringVar(value="Conectando e abrindo o cofre…")
     engine = worker.engine

@@ -13,20 +13,20 @@ from PIL import Image, ImageDraw, ImageTk
 
 PALETTES = {
     "claro": {
-        "page": "#ffffff", "surface": "#f8fafc", "subtle": "#f1f5f9",
-        "hover": "#e2e8f0", "border": "#e2e8f0", "border_strong": "#cbd5e1",
-        "text": "#0f172a", "muted": "#475569",
-        "accent": "#4f46e5", "accent_hover": "#4338ca", "accent_soft": "#eef2ff",
-        "on_accent": "#ffffff", "danger": "#b91c1c", "danger_soft": "#fef2f2",
-        "ok": "#15803d", "ok_soft": "#f0fdf4", "brand": "#4f46e5", "brand_2": "#9333ea",
+        "page": "#ffffff", "surface": "#f5f5f5", "subtle": "#eaeaea",
+        "hover": "#dedede", "border": "#dedede", "border_strong": "#bcbcbc",
+        "text": "#1f1f1f", "muted": "#626262",
+        "accent": "#1f1f1f", "accent_hover": "#626262", "accent_soft": "#f5f5f5",
+        "on_accent": "#ffffff", "danger": "#1f1f1f", "danger_soft": "#f5f5f5",
+        "ok": "#1f1f1f", "ok_soft": "#f5f5f5", "brand": "#1f1f1f", "brand_2": "#626262",
     },
     "escuro": {
-        "page": "#0f172a", "surface": "#111a2e", "subtle": "#1e293b",
-        "hover": "#273449", "border": "#273449", "border_strong": "#475569",
-        "text": "#f1f5f9", "muted": "#cbd5e1",
-        "accent": "#a5b4fc", "accent_hover": "#c7d2fe", "accent_soft": "#1e1b4b",
-        "on_accent": "#1e1b4b", "danger": "#fca5a5", "danger_soft": "#3b1219",
-        "ok": "#86efac", "ok_soft": "#052e16", "brand": "#6366f1", "brand_2": "#a855f7",
+        "page": "#0a0a0a", "surface": "#141414", "subtle": "#1e1e1e",
+        "hover": "#2a2a2a", "border": "#2a2a2a", "border_strong": "#4b4b4b",
+        "text": "#eeeeee", "muted": "#aeaeae",
+        "accent": "#eeeeee", "accent_hover": "#d2d2d2", "accent_soft": "#141414",
+        "on_accent": "#0a0a0a", "danger": "#eeeeee", "danger_soft": "#141414",
+        "ok": "#eeeeee", "ok_soft": "#141414", "brand": "#eeeeee", "brand_2": "#aeaeae",
     },
 }
 

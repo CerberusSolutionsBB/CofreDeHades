@@ -1,4 +1,4 @@
-# Cofre de Hades — v0.26.0 (integração com o Ubuntu)
+# Cofre de Hades — v1.0.0 (interface OpenCode desktop)
 
 Seus arquivos guardados com criptografia usando o Telegram como
 armazenamento, no Linux e no Mac. **Tudo sobe criptografado**: conteúdo,

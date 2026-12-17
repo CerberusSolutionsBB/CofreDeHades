@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador do Cofre de Hades (v0.26.0 — integração com o Ubuntu) para Linux e macOS.
+# Instalador do Cofre de Hades (v1.0.0 — integração com o Ubuntu) para Linux e macOS.
 # Cria um ambiente virtual isolado e um atalho `hades` em ~/.local/bin.
 set -euo pipefail
 

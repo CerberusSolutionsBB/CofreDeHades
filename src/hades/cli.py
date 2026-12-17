@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Cofre de Hades (v0.26.0).
+"""Interface de linha de comando do Cofre de Hades (v1.0.0).
 
 Fluxo da primeira execução:
 1. pede api_id/api_hash uma única vez (criados em my.telegram.org);
@@ -1165,6 +1165,8 @@ def build_parser() -> argparse.ArgumentParser:
     gui = sub.add_parser("gui", parents=[common], help="abre a interface gráfica")
     gui.add_argument("--background", action="store_true",
                      help="inicia bloqueado no menu do macOS")
+    gui.add_argument("--material", action="store_true",
+                     help="abre a interface gráfica com Material Design 3")
     default_mount = cfgmod.default_mount_dir()
     mount = sub.add_parser(
         "mount", parents=[common],
@@ -1203,6 +1205,13 @@ def main(argv: list[str] | None = None) -> int:
                 if args.sync_dir:
                     options.extend(["--sync-dir", args.sync_dir])
                 os.execv(binary, [str(binary), *options])
+        if args.material:
+            from .material_gui import MaterialGui
+            import tkinter as tk
+            root = tk.Tk()
+            MaterialGui(root, args)
+            root.mainloop()
+            return 0
         from .gui import run_gui
 
         return run_gui(args)
